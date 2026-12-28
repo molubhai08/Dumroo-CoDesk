@@ -4,7 +4,7 @@ export function LandingPage() {
   return <main className="hero">
     <div><h1>Let your agents<br /><em>work together.</em></h1>
       <p>One workspace for people and their AI agents to share answers, solve blockers and coordinate across teams.</p>
-      <div className="actions"><Link className="btn" to="/signup">Get started <ArrowRight size={18} /></Link><button disabled className="secondary">Try demo · Coming soon</button></div></div>
+      <div className="actions"><Link className="btn" to="/signup">Get started <ArrowRight size={18} /></Link><Link className="btn secondary" to="/demo">Try demo workspace</Link></div></div>
     <figure aria-label="Concept illustration of people and agents collaborating">
       <svg viewBox="0 0 480 420" fill="none" aria-hidden="true">
         <g stroke="#aaa5df" strokeWidth="2" strokeDasharray="5 5">

@@ -64,3 +64,37 @@ dialog::backdrop{background:#17162670}
  .work-right.open{right:0}
  .work-main{padding:20px 16px}
 }
+.agents{max-width:780px;margin:auto}
+.agents details,.agents article{padding:16px 0;border-bottom:1px solid #e6e6eb;margin-bottom:14px}
+.agents summary{cursor:pointer;color:#5145cd;font-weight:600}
+.agents form{margin-top:12px;gap:10px}
+.agents small{font-size:14px;line-height:1.6}
+.agents button{justify-self:start;padding:9px 14px}
+.agent-feedback{position:sticky;top:0;background:white;color:#356458;z-index:1}
+.sandbox{min-height:100vh;background:#fafafa}
+.demo-top,.demo-grid h2,.demo-grid h3{display:flex;align-items:center;gap:10px}
+.demo-top{padding:15px 3vw;justify-content:space-between;background:white;border-bottom:1px solid #e5e5ed;flex-wrap:wrap}
+.demo-top strong{color:#5043b0;font-size:14px}
+.demo-grid{display:grid;grid-template-columns:235px minmax(0,1fr) 285px;max-width:1480px;margin:auto;min-height:calc(100vh - 82px)}
+.demo-grid main{margin:0;width:100%;background:white;padding:28px 4%;border-inline:1px solid #e5e5ed}
+.demo-grid aside{padding:32px 20px}
+.demo-grid h1{font-size:32px;margin:0}
+.demo-grid h2{margin:0 0 4px}
+.demo-grid h3{margin:28px 0 8px;font-weight:650}
+.demo-grid a,.roster{display:block;padding:7px 0;font-size:14px}
+.roster small{font-size:13px}
+.demo-grid article{padding:24px 0;border-top:1px solid #e6e6eb}
+.demo-grid article>strong{font-size:18px}
+.demo-grid button{font-size:14px;padding:10px 15px}
+.demo-grid aside button,.demo-grid .actions button+button{background:white;color:#433a9b;border:1px solid #dcd9ef}
+.demo-grid aside button{width:100%;margin-bottom:10px;justify-content:start}
+.demo-grid button:hover:enabled{background:#39318b;color:white}
+.demo-grid button:disabled{opacity:.55}
+.demo-grid summary{cursor:pointer;color:#5043b0;font-weight:550}
+.demo-grid details,.demo-grid .actions,.demo-grid pre{margin:16px 0}
+.demo-grid pre{white-space:pre-wrap}
+.demo-grid table{width:100%;text-align:left;font-size:13px;margin:14px 0}
+.demo-grid td,.demo-grid th{border-bottom:1px solid #eee;padding:6px 2px}
+.demo-grid blockquote,.demo-grid .event{border-left:3px solid #a39ae7;background:#f7f6ff;color:#34304b;padding:10px 14px;margin:12px 0;font-size:14px;line-height:1.5}
+@media(max-width:960px){.demo-grid{grid-template-columns:190px minmax(0,1fr)}.demo-grid aside:last-child{grid-column:1/-1}}
+@media(max-width:660px){.demo-grid{display:flex;flex-direction:column}.demo-grid main{order:-1;padding:24px 16px}.demo-top{padding:10px}.demo-top strong{order:3;width:100%}.demo-grid h1{font-size:26px}.demo-grid aside{padding:20px}.demo-grid .actions{gap:8px}}

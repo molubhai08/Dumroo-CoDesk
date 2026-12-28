@@ -1,0 +1,13 @@
+import {z} from 'zod'
+export const roles=['coordinate','reconcile','verify','answer'] as const
+export const role=z.enum(roles)
+export type Role=z.infer<typeof role>
+export const reply=z.strictObject({
+ id:z.number().int().positive(),
+ action:z.enum(['accept','decline','deliver','error']),
+ result:z.string().max(1500).optional()
+})
+export type Work={id:number;offer:boolean;role:Role;input:string}
+export type Agent={id:number;name:string;owner:number;person:string;department:string;role:Role;online:boolean;score:number;busy:boolean;runtime:string;revoked:number|null}
+export type Job={id:number;owner:number;team:number|null;question:string;state:string;agent:number;result:string;events:string[];reviewed:boolean;canReview:boolean;notes?:{name:string;body:string;created:number}[]}
+export type Network={agents:Agent[];jobs:Job[]}

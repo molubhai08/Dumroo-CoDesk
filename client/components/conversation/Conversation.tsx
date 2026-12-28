@@ -10,9 +10,9 @@ export function Conversation({data,reload}:{data:ConversationData;reload:()=>Pro
  <div className="work-messages">{data.messages.length?data.messages.map(m=><article key={m.id}>
  <strong>{m.name}</strong> <time dateTime={new Date(m.created).toISOString()}>{new Date(m.created).toLocaleString()}</time>
  <div>{m.body}</div></article>):<p>No messages yet. Start the conversation.</p>}</div>
- <form onSubmit={e=>{
+ {data.state==='archived'?<p>Archived project · Read only</p>:<form onSubmit={e=>{
  e.preventDefault()
  run(async()=>{await postMessage(data.id,draft);setDraft('');await reload()})
  }}><label>Message<textarea value={draft} onChange={e=>setDraft(e.target.value)} maxLength={1500} required/></label>
- <ViewState error={error}/><button disabled={busy||!draft.trim()}>Send</button></form></>
+ <ViewState error={error}/><button disabled={busy||!draft.trim()}>Send</button></form>}</>
 }

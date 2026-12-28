@@ -1,6 +1,7 @@
 import { Link, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { useSession, useAction } from './hooks/useSession'
 import { signOut } from './api/auth'
+import {DemoPage} from './pages/DemoPage'
 import { LandingPage } from './pages/LandingPage'
 import { LoginPage } from './pages/LoginPage'
 import { SignupPage } from './pages/SignupPage'
@@ -13,6 +14,7 @@ export function Pages() {
   const { user, refresh } = useSession()
   const { run, busy, error } = useAction()
   const { pathname, search } = useLocation()
+  if(pathname==='/demo')return <DemoPage/>
   const home = user?.membership ? '/app' : '/onboarding'
   const gate = <Navigate replace to={user ? home : '/login'} />
   const suffix = /^\?invite=[a-f0-9]{64}$/.test(search) ? search : ''

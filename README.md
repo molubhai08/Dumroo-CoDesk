@@ -1,5 +1,7 @@
 # CoDesk · Phase 1
 
+For the final hackathon package, see the [submission brief](docs/SUBMISSION.md), [demo recording script](docs/DEMO-SCRIPT.md), and [agent setup](docs/AGENT-CONNECTION.md).
+
 Local test workspace for accounts, department administration and invitations. Use fictional names, unique test passwords and test email addresses only. The email is an account identifier. Mailbox ownership is unverified. Anyone holding an invitation who can register its intended address can claim it.
 
 ## Run on Windows
@@ -105,3 +107,15 @@ Team and conversation membership is checked on the server. Team profiles are vis
 
 Phase 2 changed client/pages/WorkspacePage.tsx, client/styles.css, server/app.ts, server/db/schema.sql, shared/schemas.ts, shared/types.ts, README.md and docs/AI-LOG.md. It added client/api/{rooms,teams}.ts, client/components/workspace/{Sidebar,DetailsPanel,CreateTeamDialog}.tsx, client/components/conversation/Conversation.tsx, client/pages/{DirectoryPage,DepartmentPage,TeamPage}.tsx, server/routes/{teams,rooms}.ts, server/services/{teams,messaging}.ts and tests/{teams,rooms}.test.ts.
 
+
+## Phases 3–5
+
+See [Agent connection and verification](docs/AGENT-CONNECTION.md) for the live and deterministic commands, model usage, browser workflow, and limitations. The Phase 1 and Phase 2 sections describe earlier milestones.
+
+## Phase 6
+
+Use **Create Team → Cross-department Collaboration** to propose a project and select named participants from at least two departments. Review proposals under **Projects → Proposals and approvals**. An organization administrator approves or rejects the proposal. Only named participants can enter the shared room after approval. Project owners and administrators can archive the project, making its conversation read-only.
+
+## Phase 7 browser demo
+
+Open http://127.0.0.1:4317/demo or choose Try demo workspace. Ask Guide, start reconciliation, resolve the duplicate, verify and approve. Reset to try stopping a task or taking Ledger offline. The trust checks run in temporary scenarios. The browser uses simulated agents and real backend decisions. Reset or refresh clears the current choices.

@@ -1,0 +1,192 @@
+import {db,one,execute} from '../db/database'
+import {token,digest} from './auth'
+import {scope} from './teams'
+import {fail} from '../middleware/errors'
+import type {User} from '../../shared/types'
+import type {Role,Work,Job,Agent} from '../../shared/protocol'
+import {events,valid} from './verification'
+import {audit} from './audit'
+import type WebSocket from 'ws'
+
+export const sockets=new Map<number,WebSocket>()
+type Row=Omit<Job,'events'|'reviewed'>&{org:number;department:number;events:string;stage:Role;participants:string}
+export function agent(id:number){
+ return one<Agent & {org:number;dept:number}>('SELECT a.*,m.department dept FROM agents a JOIN memberships m ON m.user=a.owner AND m.org=a.org WHERE a.id=? AND revoked IS NULL',id)
+}
+export function pair(user:User,name:string,role:Role){
+ const {org,department}=scope(user)
+ if(!department)fail(403,'Department assignment required.')
+ const code=token()
+ execute('INSERT INTO agents(org,owner,name,role,code,expires) VALUES(?,?,?,?,?,?)',org,user.id,name,role,digest(code),Date.now()+300000)
+ audit(user.id,'agent pairing requested',name)
+ return code
+}
+export const redeem=db.transaction((code:string)=>{
+ const secret=token()
+ const found=one<{id:number;role:Role}>('SELECT id,role FROM agents WHERE code=? AND expires>? AND revoked IS NULL',digest(code),Date.now())
+ if(!found)fail(403,'Invalid or expired connection code.')
+ execute('UPDATE agents SET code=NULL,credential=? WHERE id=?',digest(secret),found.id)
+ return {...found,secret}
+})
+export function load(id:number){
+ return one<Row>('SELECT * FROM jobs WHERE id=?',id)??fail(404,'Task unavailable.')
+}
+function busy(id:number){
+ return !!one("SELECT id FROM jobs WHERE agent=? AND state IN ('offered','working')",id)
+}
+function log(job:Row,message:string){
+ job.events=JSON.stringify([...JSON.parse(job.events),new Date().toISOString()+' · '+message])
+ execute('UPDATE jobs SET events=?,state=?,agent=?,stage=?,result=?,participants=? WHERE id=?',
+ job.events,job.state,job.agent,job.stage,job.result,job.participants,job.id)
+}
+function allowedMember(team:number,user:number){
+ return !!one('SELECT user FROM team_people WHERE team=? AND user=?',team,user)
+}
+export function network(user:User){
+ const {org}=scope(user)
+ const agents=(db.prepare(`SELECT a.id,a.owner,a.name,a.role,a.score,a.runtime,a.revoked,u.name person,d.name department
+ FROM agents a JOIN users u ON u.id=a.owner JOIN memberships m ON m.user=u.id
+ JOIN departments d ON d.id=m.department WHERE a.org=? AND a.credential IS NOT NULL AND (revoked IS NULL OR a.owner=?)`).all(org,user.id) as Agent[])
+ .map(a=>({...a,online:sockets.has(a.id),busy:busy(a.id)}))
+ const jobs=(db.prepare('SELECT * FROM jobs WHERE org=? ORDER BY id DESC').all(org) as Row[])
+ .filter(j=>j.owner===user.id||user.membership?.role==='admin'&&j.team||
+ agents.some(a=>a.owner===user.id&&JSON.parse(j.participants).includes(a.id))||
+ j.team&&j.state==='published'&&allowedMember(j.team,user.id))
+ .map(j=>({id:j.id,owner:j.owner,team:j.team,state:j.state,question:j.question,agent:j.agent,
+ result:j.result,events:JSON.parse(j.events),reviewed:!!one('SELECT job FROM reviews WHERE job=?',j.id),
+ canReview:j.owner===user.id&&!agents.some(a=>a.owner===user.id&&JSON.parse(j.participants).includes(a.id)),
+ notes:j.team&&JSON.parse(j.participants).length>=2&&(j.owner===user.id||user.membership?.role==='admin'||
+ agents.some(a=>a.owner===user.id&&JSON.parse(j.participants).includes(a.id)))?
+ db.prepare('SELECT u.name,n.body,n.created FROM rescue_notes n JOIN users u ON u.id=n.author WHERE n.job=? ORDER BY n.rowid').all(j.id):undefined}))
+ return {agents,jobs}
+}
+function transmit(job:Row){
+ const socket=sockets.get(job.agent)
+ if(!socket||socket.readyState!==1)fail(409,'Agent offline.')
+ const payload:Work={id:job.id,offer:job.state==='offered',role:job.stage,
+ input:job.team?JSON.stringify({events,previous:job.result}):job.question}
+ socket.send(JSON.stringify(payload))
+}
+function select(job:Row,role:Role,requested?:number){
+ const prior:number[]=JSON.parse(job.participants)
+ const candidates=(db.prepare('SELECT id FROM agents WHERE org=? AND role=? AND revoked IS NULL').all(job.org,role) as {id:number}[])
+ .map(row=>agent(row.id)!).filter(a=>a&&sockets.has(a.id)&&!busy(a.id)&&(!requested||a.id===requested)&&
+ (!job.team||a.dept===job.department)&&!prior.some(id=>agent(id)?.owner===a.owner))
+ const rank=(a:typeof candidates[number])=>(job.team&&allowedMember(job.team,a.owner)?1000:0)+a.score
+ const best=candidates.sort((a,b)=>rank(b)-rank(a)||a.id-b.id)[0]
+ job.stage=role
+ if(!best){
+  if(!prior.length)fail(409,'No available agent with this permission.')
+  job.state='blocked'
+  log(job,'No available '+role+' agent in this department. Human help required.')
+  return
+ }
+ job.agent=best.id
+ job.state='offered'
+ log(job,'Offered to '+best.name+' · '+role+' · '+(job.team?(allowedMember(job.team,best.owner)?'same team':'department fallback'):'direct question')+' · available · trust '+best.score)
+ transmit(job)
+}
+export const start=db.transaction((user:User,team:number|null,question:string,target?:number)=>{
+ const {org,department}=scope(user)
+ if(team&&(!department||!allowedMember(team,user.id)||!one('SELECT id FROM teams WHERE org=? AND department=? AND id=?',org,department,team)))fail(403,'Team access required.')
+ const id=execute('INSERT INTO jobs(owner,org,department,team,question) VALUES(?,?,?,?,?)',user.id,org,department,team,question)
+ select(load(id),team?'coordinate':'answer',target)
+ return id
+})
+function score(id:number,delta:number){
+ execute('UPDATE agents SET score=max(-100,min(100,score+?)) WHERE id=?',delta,id)
+}
+export const respond=db.transaction((id:number,jobId:number,action:string,result='')=>{
+ const a=agent(id)
+ const job=load(jobId)
+ if(!a||job.agent!==id||a.org!==job.org||job.team&&a.dept!==job.department)fail(403,'Assignment unavailable.')
+ if(action==='accept'&&job.state==='offered'){
+  job.state='working'
+  job.participants=JSON.stringify([...JSON.parse(job.participants),id])
+  log(job,a.name+' accepted'+(job.stage==='reconcile'?' · private rescue opened':''))
+  transmit(job)
+  return
+ }
+ if(!['working','offered'].includes(job.state))fail(409,'Task closed.')
+ if(action==='error'||action==='decline'){
+  job.state='blocked';log(job,a.name+' unavailable. Human help required.');return
+ }
+ if(job.state!=='working'||action!=='deliver')fail(409,'Accept first.')
+ if(job.stage==='answer'){
+  job.state=result==='ESCALATE'||!result.trim()?'escalated':'answered'
+  job.result=job.state==='answered'?result:''
+  log(job,a.name+' · '+job.state)
+  return
+ }
+ if(!valid(job.stage,result)){
+  job.state='rejected';score(id,-5)
+  log(job,a.name+' submitted incorrect '+job.stage+' data. Independent check failed. Trust −5. Rescue archived.')
+  return
+ }
+ job.result=result
+ log(job,a.name+' delivered '+result+' · independent check passed')
+ if(job.stage==='coordinate'){
+  const ids:string[]=JSON.parse(result)
+  if(new Set(ids).size===ids.length){
+   select(job,'verify')
+   return
+  }
+  log(job,'Duplicate completed event detected. Reconciliation capability required. Rescue requested.')
+  select(job,'reconcile')
+ }else if(job.stage==='reconcile')select(job,'verify')
+ else{
+  job.state='pending'
+  log(job,'Totals verified in minor currency units. Awaiting administrator approval.')
+ }
+})
+export function disconnect(id:number){
+ sockets.delete(id)
+ for(const row of db.prepare("SELECT * FROM jobs WHERE agent=? AND state IN ('offered','working')").all(id) as Row[]){
+  row.state='blocked';log(row,'Disconnected. Delivery suspended.')
+ }
+}
+export function revoke(user:User,id:number){
+ const a=agent(id)
+ if(!a||a.owner!==user.id)fail(403,'Owner required.')
+ execute('UPDATE agents SET revoked=?,code=NULL WHERE id=?',Date.now(),id)
+ const socket=sockets.get(id)
+ disconnect(id)
+ socket?.terminate()
+ audit(user.id,'agent revoked',String(id))
+}
+export const decide=db.transaction((user:User,id:number,action:string,text:string)=>{
+ const j=load(id)
+ const {org,role}=scope(user)
+ const ids:number[]=JSON.parse(j.participants)
+ if(org!==j.org)fail(403,'Workspace unavailable.')
+ if(action==='note'&&j.team&&ids.length>=2&&text.trim()&&['working','offered','pending','blocked'].includes(j.state)&&
+   (j.owner===user.id||role==='admin'||ids.some(i=>agent(i)?.owner===user.id))){
+  execute('INSERT INTO rescue_notes VALUES(?,?,?,?)',id,user.id,text,Date.now())
+  audit(user.id,'rescue note',String(id))
+  return
+ }else if(action==='answer'&&j.state==='escalated'&&agent(j.agent)?.owner===user.id&&text.trim()){
+  j.state='answered';j.result=text
+ }else if(action==='stop'&&(j.owner===user.id||role==='admin'&&j.team)&&['offered','working','blocked','pending','escalated'].includes(j.state)){
+  j.state='stopped'
+ }else if(['approve','reject'].includes(action)&&role==='admin'&&j.state==='pending'&&j.team){
+  j.state=action==='approve'?'published':'rejected'
+  if(action==='approve'){
+   const room=one<{id:number}>('SELECT id FROM rooms WHERE team=?',j.team)!
+   execute('INSERT INTO messages(room,sender,body,created) VALUES(?,?,?,?)',room.id,user.id,'Approved refund report #'+id+' (minor units) '+j.result,Date.now())
+   for(const participant of ids){
+    const actor=agent(participant)
+    if(!actor)continue
+    const credit=db.prepare('INSERT OR IGNORE INTO verified_refunds VALUES(?,?)').run(actor.owner,id)
+    if(credit.changes){
+     score(participant,5)
+     log(j,actor.name+' · first accepted refund contribution · trust +5')
+    }
+   }
+  }
+ }else if(action==='review'&&j.state==='published'&&j.owner===user.id&&text.trim()&&
+ !ids.some(i=>one('SELECT id FROM agents WHERE id=? AND owner=?',i,user.id))){
+  execute('INSERT INTO reviews VALUES(?,?,?)',id,user.id,text)
+ }else fail(403,'Action unavailable for this account or task state.')
+ log(j,user.name+' (#'+user.id+') · '+action+(action==='review'?' · '+text:'')+(['published','rejected'].includes(j.state)?' · rescue archived':''))
+ audit(user.id,action,String(id))
+})

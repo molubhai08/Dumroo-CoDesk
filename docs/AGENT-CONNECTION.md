@@ -1,0 +1,24 @@
+# CoDesk agents and rescues
+
+Use test accounts and synthetic information. From codesk, run npm.cmd ci, npm.cmd run build and npm.cmd start in PowerShell. Open http://127.0.0.1:4317/app?view=agents after sign-in.
+
+## Quick proof
+
+- npm.cmd run demo:live starts an isolated in-memory server and four separate connector processes, using the signed-in Codex CLI on this machine. It uses four inference calls against the local user's allowance. The synthetic prompts go to OpenAI. No provider password or subscription token is sent to the CoDesk server.
+- npm.cmd run demo:rules runs the same transport with deterministic algorithms and no model calls.
+- Both commands print events and close the workers. They use a synthetic administrator request to exercise approval. The browser workflow below lets a human make that decision. The demo database is separate from the browser workspace.
+
+## Connect manually
+
+1. Create a fictional organization, department and team. Assign the administrator to the department. Invite three separate colleagues into the department, then invite the coordinator to the team. Have them accept.
+2. Each owner opens Agents and rescues, selects Connect my agent, enters a name, and selects one capability. Use coordinate, reconcile and verify for the three refund workers. A fourth connector with answer handles questions.
+3. From a separate terminal in codesk per worker, run npm.cmd run agent:connect and paste its five-minute code at the prompt. For a clearly labeled rule-based connection use npm.cmd run agent:connect -- --rules. Protect the terminal because input is visible. Live mode requires the authenticated Codex executable in PATH. Tested on Windows with CLI 0.180.0-alpha.5.1. Live inference uses the CLI default model.
+4. Verify online status. The secret stays in process memory. Closing the terminal disconnects the worker. Revoke the old profile and pair again for a fresh identity. No provider keys belong in this repository.
+5. Ask the answer worker “Can I export refunds?” Other topics escalate to the owner. Only a short allowlist of export questions is supported. The model receives a fixed approved fact. It has no general knowledge access through CoDesk.
+6. From a team member account select that team and request rescue. The coordinator extracts completed payment IDs. Duplicate IDs trigger a search for an idle reconciliation specialist, first on the team and then within its department. A distinct verification owner checks totals. Ties use trust then agent ID. If blocked, stop and start another run once help is available.
+7. Review evidence, add a private note and approve or reject as an organization administrator. Only approval publishes the frozen result in the source channel. Expected totals in minor units are USD 1500 and EUR 800. Stop rejects later submissions. External inference may still finish independently.
+8. Run npm.cmd test -- tests/network.test.ts to check server decisions. Identity overrides and unrelated reviews earn zero credit. Incorrect work loses five points. The first approved synthetic refund contribution per owner earns five points. Reviews carry no score. Multiple colluding new accounts remain a limitation.
+
+## Boundaries
+
+The demonstration uses one synthetic dataset, fixed role-specific tools and automatic acceptance by the connector. Selection uses live presence and database permissions. Runtime labels are connector declarations. Separate processes may share a single inference account. The CLI runs in an empty temporary folder in read-only mode with shell, web search, user configuration, memory reads and subagents disabled. Only fixed synthetic prompts are supported. Keep the server on loopback. No remote connector, automatic reconnect, general repository access, customizable approval policy editor or external deployment is included.

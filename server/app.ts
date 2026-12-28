@@ -1,3 +1,6 @@
+import {agents,connector} from './routes/agents'
+import {projects} from './routes/projects'
+import {demo} from './routes/demo'
 import express from 'express'
 import helmet from 'helmet'
 import cookies from 'cookie-parser'
@@ -14,6 +17,10 @@ import { roomRoutes } from './routes/rooms'
 export const app = express()
 app.use(helmet({ contentSecurityPolicy: secure ? undefined : { directives: { upgradeInsecureRequests: null } }, strictTransportSecurity: secure ? undefined : false }))
 app.use('/api', security, express.json({ limit: '8kb' }), cookies())
+app.use('/api/connect',connector)
+app.use('/api/projects',authenticate,projects)
+app.use('/api/agents',authenticate,agents)
+app.use('/api/demo',demo)
 app.use('/api/auth', auth)
 app.use('/api/organizations', authenticate, organizations)
 app.use('/api/invitations', authenticate, invitations)

@@ -5,5 +5,5 @@ export type Member = { id: number; name: string; email: string; department: numb
 export type Person={id:number;name:string}
 export type Directory={departments:Department[];teams:{id:number;name:string;department:number;count:number}[];people:Person[];invitations:{id:number;name:string}[]}
 export type TeamProfile={id:number;name:string;description:string;lead:number;department:number;access?:'invited'|'requested';member:boolean;requests:Person[];count:number}
-export type Room={id:number;name:string;team:number|null}
+export type Room={id:number;name:string;team:number|null;project?:number|null;state?:string|null}
 export type ConversationData=Room&{participants:Person[];messages:{id:number;name:string;body:string;created:number}[]}

@@ -8,6 +8,8 @@ import {CreateTeamDialog} from '../components/workspace/CreateTeamDialog'
 import {DetailsPanel} from '../components/workspace/DetailsPanel'
 import {Conversation} from '../components/conversation/Conversation'
 import {ViewState} from '../components/ui/ViewState'
+import {ProjectsPage} from './ProjectsPage'
+import {AgentsPage} from './AgentsPage'
 import {DirectoryPage} from './DirectoryPage'
 import {DepartmentPage} from './DepartmentPage'
 import {TeamPage} from './TeamPage'
@@ -57,11 +59,11 @@ export function WorkspacePage(){
  <ViewState error={error} loading={!data}/>
  {error&&<button onClick={()=>reload().catch(e=>setError(e.message))}>Retry</button>}
  {data&&(room?(selected?<Conversation key={room} data={selected} reload={refreshRoom}/>:<ViewState error={roomError} loading/>):
- team?<TeamPage key={team} id={team} rooms={rooms} people={data.people} reload={reload}/>:
+ params.get('view')==='projects'?<ProjectsPage reload={reload}/>:params.get('view')==='agents'?<AgentsPage rooms={rooms}/>:team?<TeamPage key={team} id={team} rooms={rooms} people={data.people} reload={reload}/>:
  department?<DepartmentPage id={department} data={data}/>:
  <DirectoryPage data={data} reload={reload}/>)}
  </main><aside className={'work-right '+(drawer==='details'?'open':'')}><DetailsPanel data={selected}/></aside>
- {creating&&<CreateTeamDialog close={()=>setCreating(false)} created={id=>{
+ {creating&&<CreateTeamDialog people={data?.people??[]} proposed={()=>{setCreating(false);navigate('/app?view=projects')}} close={()=>setCreating(false)} created={id=>{
    setCreating(false);navigate('/app?team='+id);reload().catch(e=>setError(e.message))
  }}/>}
  </div>
