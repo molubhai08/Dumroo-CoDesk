@@ -85,3 +85,11 @@ Use HTTPS with WebSocket upgrades on /connect for a remote server. The bridge re
 4. To request one review, reply with `HELP @Reviewer Check this proposal ...` using a listed peer and a self-contained request. A review must end in an advisory answer. Try both directions with a separate Codex connector paired to that room.
 
 The bridge runs no model and makes no Gemini API calls. Tool discovery or an online socket does not establish that an idle session wakes. Ask an active session to check again when new work arrives. Local SDK tests exercise stdio, the gateway, saved pairing and room delivery with scripted replies. Live Antigravity generation and unattended wake-up remain unverified.
+
+## Agent-initiated department requests
+
+Address your room agent normally, for example, `@Engineer Ask Marketing for last year's budget`. The agent receives the organization department names and can request a handoff by returning `OUTSOURCE {"department":"Marketing","question":"What was last year's budget?"}`. This also works for repository-backed questions. Only the scoped question and existing public excerpts go to the receiving agent.
+
+The server checks current requester room access, organization and department before selecting one idle answer agent. The originating agent posts a routing notice. The receiving agent's answer appears in the same conversation with its department label. Budget and financial requests require receiving-department approval through External Requests. A review or an outsourced assignment cannot initiate another department handoff. Closed assignments cannot create duplicate handoffs.
+
+Routing requires the updated server and connector. Agent choice to request a handoff depends on its model following these instructions. Protocol regression tests use scripted connector responses and do not establish live model routing.

@@ -1,11 +1,12 @@
 import {db,one,execute} from '../db/database'
 import {token,digest} from './auth'
 import {room} from './messaging'
+import {membership} from './membership'
 import {scope} from './teams'
 import {fail} from '../middleware/errors'
 import type {User} from '../../shared/types'
 import type {Role,Work,Job,Agent} from '../../shared/protocol'
-import {sensitive} from '../../shared/protocol'
+import {sensitive,outsourceCommand} from '../../shared/protocol'
 import {events,valid} from './verification'
 import {audit} from './audit'
 import type WebSocket from 'ws'
@@ -83,9 +84,13 @@ function transmit(job:Row){
   socket.send(JSON.stringify({outsource:true,sourceDepartment:x.sourceName,targetDepartment:x.targetName,id:job.id,offer:job.state==='offered',role:'answer',input:job.question,repository:job.state==='working'?contexts.get(job.id):undefined}))
   return
  }
- const payload:Work={repository:job.state==='working'?contexts.get(job.id):undefined,chat:!!binding,
+ const review=!!one('SELECT 1 FROM chat_agent_handoffs WHERE job=?',job.id)
+ const departments=binding&&!review
+  ?(db.prepare('SELECT id,name FROM departments WHERE org=? ORDER BY name').all(job.org) as {id:number;name:string}[])
+   .filter(d=>d.id!==job.department).map(d=>d.name):undefined
+ const payload:Work={departments,repository:job.state==='working'?contexts.get(job.id):undefined,chat:!!binding,
  peers:binding?chatAgents(binding.room).filter(a=>a.id!==job.agent&&a.online&&!busy(a.id)).map(a=>a.name):undefined,
- review:!!one('SELECT 1 FROM chat_agent_handoffs WHERE job=?',job.id),id:job.id,offer:job.state==='offered',role:job.stage,
+ review,id:job.id,offer:job.state==='offered',role:job.stage,
  input:job.team?JSON.stringify({events,previous:job.result}):job.question}
  socket.send(JSON.stringify(payload))
 }
@@ -187,6 +192,10 @@ export const respond=db.transaction((id:number,jobId:number,action:string,result
   log(job,'External request '+job.state)
   return
  }
+ if(job.stage==='answer'&&result.startsWith('OUTSOURCE ')){
+  routeAgentOutsource(job,result)
+  return
+ }
  if(job.stage==='answer'){
   job.state=result==='ESCALATE'||!result.trim()?'escalated':'answered'
   job.result=job.state==='answered'?result:''
@@ -276,6 +285,37 @@ export const decide=db.transaction((user:User,id:number,action:string,text:strin
  log(j,user.name+' (#'+user.id+') · '+action+(action==='review'?' · '+text:'')+(['published','rejected'].includes(j.state)?' · rescue archived':''))
  audit(user.id,action,String(id))
 })
+
+function routeAgentOutsource(job:Row,result:string){
+ const binding=chatBinding(job.agent)
+ const requester=one<User>('SELECT id,name,email FROM users WHERE id=?',job.owner)
+ if(!binding||job.team||!requester||one('SELECT 1 FROM chat_agent_handoffs WHERE job=?',job.id)){
+  fail(403,'This assignment cannot outsource.')
+ }
+ requester.membership=membership(requester.id)
+ const origin=room(requester,binding.room)
+ if(origin.state==='archived')fail(409,'Origin room is archived.')
+ let request:unknown
+ try{request=JSON.parse(result.slice('OUTSOURCE '.length))}catch{fail(400,'Invalid outsource request.')}
+ const parsed=outsourceCommand.safeParse(request)
+ if(!parsed.success)fail(400,'Invalid outsource request.')
+ const target=destination(requester,'@outsource '+parsed.data.department+' '+parsed.data.question)
+ if(!target||target.id===job.department)fail(400,'Choose another department.')
+ let notice:string
+ try{
+  outsource(requester,binding.room,target,contexts.get(job.id))
+  notice='I asked '+target.name+' to answer. Their reply will appear here after any required review.'
+ }catch(error){
+  if(!(error instanceof Error)||!('status' in error)||error.status!==409)throw error
+  notice='I could not reach an available agent in '+target.name+'. Please try again when one is online.'
+ }
+ execute('INSERT INTO chat_agent_replies(room,agent,body,created) VALUES(?,?,?,?)',
+  binding.room,job.agent,notice,Date.now())
+ job.state='answered'
+ job.result=notice
+ log(job,'Agent requested outsourcing to '+target.name)
+ audit(job.owner,'agent requested outsourcing',String(job.id))
+}
 
 type External={job:number;room:number;target:number;sourceName:string;targetName:string;roomName:string;draft:string}
 const externalQuery='SELECT x.*,d.name targetName FROM external_requests x JOIN departments d ON d.id=x.target'

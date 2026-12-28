@@ -35,3 +35,39 @@ test('external answers and approvals stay scoped to the selected department and 
   }
  }finally{sockets.delete(agent.id)}
 })
+
+test('a room agent initiates outsourcing and Marketing replies in the original chat',async()=>{
+ const owner=await workspace('autonomous')
+ const marketing=await account('marketing')
+ const department=(await owner.client.post('/api/organizations/departments').send({name:'Marketing'}).expect(200)).body.id
+ const invitation=await owner.client.post('/api/invitations').send({email:marketing.email,department}).expect(200)
+ await marketing.client.post('/api/invitations/accept').send(invitation.body).expect(200)
+ await owner.client.post('/api/teams').send({name:'Engineering chat',department:owner.department,description:''}).expect(200)
+ const room='/api/rooms/'+(await owner.client.get('/api/rooms')).body[0].id
+ const engineering=redeem((await owner.client.post(room+'/pair').send({name:'Engineer'}).expect(200)).body.code)
+ const target=redeem((await marketing.client.post('/api/agents/pair').send({name:'Marketer',role:'answer'}).expect(200)).body.code)
+ const incoming:Work[]=[],outgoing:Work[]=[]
+ sockets.set(engineering.id,{readyState:1,send:(v:string)=>incoming.push(JSON.parse(v))} as never)
+ sockets.set(target.id,{readyState:1,send:(v:string)=>outgoing.push(JSON.parse(v))} as never)
+ try{
+  await owner.client.post(room).send({body:'Private history '+owner.email}).expect(200)
+  await owner.client.post(room).send({body:'@Engineer Ask Marketing for last year’s budget.'}).expect(200)
+  const parent=incoming.at(-1)!.id
+  respond(engineering.id,parent,'accept')
+  expect(incoming.at(-1)?.departments).toContain('Marketing')
+  const command='OUTSOURCE '+JSON.stringify({department:'Marketing',question:'What was last year’s budget?'})
+  respond(engineering.id,parent,'deliver',command)
+  expect(outgoing).toHaveLength(1)
+  expect(()=>respond(engineering.id,parent,'deliver',command)).toThrow()
+  const child=outgoing[0].id
+  respond(target.id,child,'accept')
+  expect(outgoing.at(-1)).toMatchObject({outsource:true,input:'What was last year’s budget?'})
+  expect(JSON.stringify(outgoing)).not.toContain(owner.email)
+  expect(JSON.stringify(outgoing)).not.toContain('Private history')
+  respond(target.id,child,'deliver','Draft budget')
+  expect((await marketing.client.get('/api/agents')).body.externalRequests[0]).toMatchObject({job:child,draft:'Draft budget'})
+  expect(JSON.stringify((await owner.client.get(room)).body.messages)).not.toContain('Draft budget')
+  await marketing.client.post('/api/agents/external').send({id:child,action:'approve',text:'Approved budget summary'}).expect(200)
+  expect((await owner.client.get(room)).body.messages.at(-1)).toMatchObject({name:'Marketer (Marketing · External Agent)',body:'Approved budget summary'})
+ }finally{sockets.delete(engineering.id);sockets.delete(target.id)}
+})
