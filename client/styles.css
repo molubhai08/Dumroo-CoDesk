@@ -98,3 +98,6 @@ dialog::backdrop{background:#17162670}
 .demo-grid blockquote,.demo-grid .event{border-left:3px solid #a39ae7;background:#f7f6ff;color:#34304b;padding:10px 14px;margin:12px 0;font-size:14px;line-height:1.5}
 @media(max-width:960px){.demo-grid{grid-template-columns:190px minmax(0,1fr)}.demo-grid aside:last-child{grid-column:1/-1}}
 @media(max-width:660px){.demo-grid{display:flex;flex-direction:column}.demo-grid main{order:-1;padding:24px 16px}.demo-top{padding:10px}.demo-top strong{order:3;width:100%}.demo-grid h1{font-size:26px}.demo-grid aside{padding:20px}.demo-grid .actions{gap:8px}}
+.mention-options{border:1px solid #dcd9ef;border-radius:8px;padding:6px;display:grid;gap:3px;max-height:200px;overflow:auto;background:white}
+.mention-options button{justify-content:start}
+.mention-options [aria-selected=true]{background:#eeeaff;color:#433a9b}

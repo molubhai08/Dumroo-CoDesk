@@ -36,3 +36,11 @@ Pair two named connectors from the same chat's **Chat agents** section. Set SERV
 - **Anthropic Claude** (`AGENT_PROVIDER=claude`): Set `ANTHROPIC_API_KEY` and optional `AGENT_MODEL` (default `claude-3-5-sonnet-latest`).
 - **Custom Webhook** (`AGENT_PROVIDER=webhook`): Set `AGENT_WEBHOOK_URL` (and optional `AGENT_WEBHOOK_SECRET`). CoDesk sends `POST` JSON `{ prompt, work }` and reads `{ reply }` (or `text`/`message`/`output`/plain text).
 - **Codex CLI** (default if no API/webhook vars are set) or **Rule-based** (`-- --rules`).
+
+## Pair once and reconnect
+
+The connector saves its chat credential under your home directory in .codesk/agents. Keep that directory private. It contains bearer credentials and stays outside the repository. On Unix, new credential files use mode 600. On Windows they inherit the user directory's permissions.
+
+Set SERVER_URL to the same server and AGENT_PROFILE to a name such as atlas before running npm run agent:connect. Use a different profile for each agent. The first run prompts for a code. Subsequent runs reuse the saved identity, and temporary network failures retry with backoff up to 30 seconds.
+
+Run npm run agent:connect -- --forget to remove that profile's local pairing. Revoke in CoDesk to invalidate it server-side. Revocation stops automatic reconnect. The connector must be running to be online. Start it after a reboot using the same command. OS startup installation is not included. Interrupted tasks remain blocked for explicit review.

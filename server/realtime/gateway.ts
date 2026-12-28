@@ -10,7 +10,8 @@ export function gateway(server:Server){
  wss.on('connection',(socket,req)=>{
   const key=req.headers.authorization?.match(/^Bearer ([a-f0-9]{64})$/)?.[1]
   const row=key&&one<{id:number}>('SELECT id FROM agents WHERE credential=? AND revoked IS NULL',digest(key))
-  if(!row||sockets.has(row.id)||req.headers.origin){socket.close(1008);return}
+  if(!row||req.headers.origin){socket.close(1008);return}
+  if(sockets.has(row.id)){socket.close(1013,'Already connected');return}
   const id=row.id
   const runtimes:Record<string,string>={codex:'Codex CLI',openai:'OpenAI-compatible',gemini:'Gemini API',claude:'Anthropic Claude',webhook:'Custom Webhook'}
   const runtime=runtimes[String(req.headers['x-runtime']||'')]||'Rule-based'

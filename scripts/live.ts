@@ -36,7 +36,7 @@ try{
   }
   const pair=await account.post('/api/agents/pair').send({name,role}).expect(200)
   const child=spawn(process.execPath,['--import','tsx','agents/connector/connect.ts',...(rules?['--rules']:[])],
-   {env:{...process.env,PORT:String(address.port)},windowsHide:true})
+   {env:{...process.env,PORT:String(address.port),AGENT_PROFILE:'test-'+randomUUID()},windowsHide:true})
   workers.push(child)
   child.stderr?.pipe(process.stderr)
   child.stdout?.pipe(process.stdout)
