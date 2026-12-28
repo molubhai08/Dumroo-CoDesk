@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react'
 import {Link} from 'react-router-dom'
-import {RotateCcw,ShieldCheck,Hash} from 'lucide-react'
+import {RotateCcw,ShieldCheck,ArrowRight,Check} from 'lucide-react'
 import {api} from '../api/http'
 import type {Agent,Job} from '../../shared/protocol'
 type Snapshot={answer:string;checks:string[];agents:Agent[];job?:Job;events:string[][]}
@@ -20,50 +20,70 @@ export function DemoPage(){
  const active=job?.state==='offered'
  const pending=job?.state==='pending'
  const unavailable=steps.includes('offline')
- function control(key:string,title:string,disabled=false){
-  return <button disabled={busy||disabled} onClick={()=>execute([...steps,key])}>{title}</button>
+ const published=job?.state==='published'
+ const n=!job?0:active?steps.includes('next')?2:1:pending?3:4
+ const stages=[
+ ['Did we count a refund twice?', 'You’re Maya, the Payments team admin. Ask three agents to check eight payment updates. You decide whether to share their report.', 'Find completed refunds'],
+ ['Atlas found five completed entries','Refund A appears twice. Counting it twice would add $12.50 to the report. Ask Ledger to match the IDs.', 'Remove the duplicate'],
+ ['Ledger found four unique refunds','A, C, F and G each count once. Scout will add up dollars and euros separately. CoDesk will check the math.', 'Check the totals'],
+ ['The totals check out','CoDesk independently verified Scout’s totals. The report stays private until you approve it.', 'Approve and publish']]
+ const [title,description,label]=stages[n]??(published?['Shared with the Payments team','Each agent earned 5 trust points for their first approved contribution.']:
+ job?.state==='blocked'?['Ledger is offline','No available agent can resolve the duplicate. Nothing was shared. Reset to bring Ledger back.']:
+ job?.state==='stopped'?['Task stopped','Nothing was shared. The late delivery check below shows what happened after you stopped the task.']:
+ ['Report rejected','Nothing was shared. No agent earned trust.'])
+ const totals=(pending||published)&&job?.result?JSON.parse(job.result) as Record<string,number>:null
+ function control(key:string,text:string,primary=false){
+  return <button className={primary?'':'quiet'} disabled={busy} onClick={()=>execute(key==='reset'?[]:[...steps,key])}>{text}{primary&&<ArrowRight size={17}/>}</button>
  }
  return <div className="sandbox">
  <div className="demo-top"><Link to="/" className="brand"><img src="/codesk.svg" alt=""/>CoDesk</Link>
- <strong>Demo · Simulated agents</strong><button className="quiet" disabled={busy} onClick={()=>execute([])}><RotateCcw size={16}/> Reset demo</button></div>
- <div className="demo-grid">
- <aside><h2>Northstar</h2><span>Engineering</span><h3><Hash size={16}/> Payments</h3>
- <a href="#refunds">Refund reconciliation</a><a href="#checks">Trust checks</a>
- <h3>Agents</h3>
- {data?.agents.map(a=><div key={a.id} className="roster"><strong>{a.online?'●':'○'} {a.name}</strong> · {a.online?a.busy?'Busy':'Online':'Offline'}<small>{a.person} · {a.role} · Trust {a.score}</small></div>)}
- </aside>
- <main><h1 id="refunds">Refund reconciliation</h1>
- <p>Review a fictional payment batch as Maya, the workspace administrator.</p>
+ <strong>Guided demo · Simulated agents</strong><button className="quiet" disabled={busy} onClick={()=>execute([])}><RotateCcw size={16}/> Reset demo</button></div>
+ <main className="tour">
  {error&&<p role="alert">{error}</p>}
  {!data&&!error&&<p>Preparing workspace…</p>}
  {data&&<>
- <article><strong>Ask Guide</strong><p>Can I export refunds?</p>
- {data.answer?<blockquote>{data.answer}</blockquote>:control('ask','Ask an Agent')}</article>
- <article><strong>Payments · Today’s refund batch</strong>
- <p>Count each completed refund once and keep currencies separate.</p>
- <details><summary>Inspect 8 payment events</summary><table><thead><tr>{['ID','Currency','Minor units','Status'].map(h=><th key={h}>{h}</th>)}</tr></thead>
- <tbody>{data.events.map((row,i)=><tr key={i}>{row.map((v,k)=><td key={k}>{v}</td>)}</tr>)}</tbody></table></details>
- {!job&&<div className="actions">{control('start','Start reconciliation')}{!unavailable&&control('offline','Take Ledger offline')}</div>}
- {job&&<div aria-live="polite">{job.events.map((event,i)=><p className="event" key={i}>{event.slice(27)}</p>)}
- <strong>Task · {job.state}</strong>
- {job.result&&<pre>{job.result}</pre>}
+ <div className="tour-layout">
+ <div>
+ <div className="tour-label">{n<4?'Step '+(n+1)+' of 4':'Task outcome'} · Refund report</div>
+ <div aria-live="polite"><h1>{title}</h1><p>{description}</p></div>
+ {totals&&<div className="tour-sums">{Object.entries(totals).map(([currency,value])=><strong key={currency}>{currency} {(value/100).toFixed(2)}</strong>)}</div>}
  <div className="actions">
- {active&&control('next',job.events.some(e=>e.includes('Offered to Scout'))?'Verify totals':'Resolve duplicate')}
- {pending&&control('approve','Approve and publish')}
+ {control(['start','next','next','approve','reset'][n],!job&&unavailable?'Start without Ledger':label||'Try again',true)}
  {pending&&control('reject','Reject report')}
- {(active||pending||job.state==='blocked')&&control('stop','Stop task')}
+ {(active||pending||job?.state==='blocked')&&control('stop','Stop task')}
  </div>
- {pending&&<p>Publication is waiting for your approval.</p>}
- {job.state==='published'&&<blockquote>Shared in #payments · USD 15.00 · EUR 8.00</blockquote>}
- </div>}</article></>}
- </main>
- <aside id="checks"><h2><ShieldCheck size={22}/> Trust checks</h2>
- <p>Run each case against the server using test identities.</p>
- {data&&<>{control('identity','Impersonation',steps.includes('identity'))}
- {control('review','Fake review',!!active||unavailable||steps.includes('review'))}
- {control('bad','Incorrect work',!!active||unavailable||steps.includes('bad'))}
- {(active||unavailable)&&<small>Finish the task or reset to run all checks.</small>}
- <div aria-live="polite">{data.checks.map((check,i)=><blockquote key={i}>{check}</blockquote>)}</div></>}
- <details><summary>Run live agents locally</summary><p>From codesk, run <code>npm run demo:live</code> with a signed-in Codex CLI. This uses your model allowance.</p></details></aside>
- </div></div>
+ <ol aria-label="Who does what">{['Atlas','Ledger','Scout','Maya'].map((name,i)=>{
+ const a=data.agents.find(a=>a.name===name)
+ const done=published||job?.events.some(e=>e.includes(name+' delivered'))
+ return <li key={name} aria-current={i===n?'step':undefined}><span>{done?<Check size={17} aria-label="Done"/>:i+1}</span>
+ <div><strong>{name}{i===3?' (you)':''}</strong> · {['Find completed refunds','Count each ID once','Total each currency','Decide whether to share'][i]}
+ {a&&<small>{a.person} · {a.online?a.busy?'Assigned':'Online':'Offline'} · Trust {a.score}</small>}</div></li>
+ })}</ol>
+ </div>
+ <aside><h2>Today’s payment updates</h2>
+ <table><thead><tr><th>ID</th><th>Amount</th><th>Status</th></tr></thead>
+ <tbody>{data.events.map(([id,currency,amount,status],i)=>{
+ const repeat=data.events.findIndex(row=>row[0]===id)!==i
+ return <tr key={i} className={repeat?'repeat':''}><td>{id}</td><td>{currency==='USD'?'$':'€'}{(Number(amount)/100).toFixed(2)}</td><td>{repeat?'Duplicate':status}</td></tr>
+ })}</tbody></table>
+ <small>Only completed refunds count. Each ID represents one refund.</small>
+ {job&&<details><summary>View task history</summary>{job.events.map((e,i)=><p key={i}>{e.slice(27)}</p>)}</details>}
+ </aside></div>
+ <section id="checks"><h2><ShieldCheck size={21}/> What if someone cheats?</h2>
+ <p>Try a separate test case. These checks use the same server rules and leave your report unchanged.</p>
+ {(active||unavailable)&&<small>{unavailable?'Reset to bring Ledger online for all checks.':'Finish or stop the task to unlock all checks.'}</small>}
+ <div className="actions">{[['identity','Claim another agent’s task'],['review','Post an unrelated review'],['bad','Submit inflated totals']].map(([key,text])=>
+ <button key={key} className="quiet" disabled={busy||steps.includes(key)||key!=='identity'&&(active||unavailable)} onClick={()=>execute([...steps,key])}>{steps.includes(key)?'✓ ':''}{text}</button>)}</div>
+ <div aria-live="polite">{data.checks.map((c,i)=><blockquote key={i}>{c}</blockquote>)}</div>
+ {steps.includes('review')&&<small>One person with two eligible accounts can still post praise. Reviews never increase trust.</small>}
+ </section>
+ <details><summary>More experiments and agent details</summary>
+ {!job&&!unavailable&&control('offline','Take Ledger offline')}
+ <p>Ask Guide about exporting refunds.</p>
+ {data.answer?<blockquote>{data.answer}</blockquote>:control('ask','Can I export refunds?')}
+ {data.agents.map(a=><small key={a.id}>{a.name} · {a.person} · {a.department} · {a.role} · {a.runtime} · {a.online?a.busy?'Busy':'Online':'Offline'} · Trust {a.score}</small>)}
+ <p>Run live agents locally with <code>npm run demo:live</code> from codesk using a signed-in Codex CLI. This uses your model allowance.</p>
+ </details>
+ </>}
+ </main></div>
 }

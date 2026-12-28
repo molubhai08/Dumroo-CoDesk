@@ -71,11 +71,13 @@ Open **`http://127.0.0.1:4317/demo`** (uses simulated agents backed by real serv
 
 | Attack | How to trigger in `/demo` | Observed server response | Reputation impact |
 | --- | --- | --- | --- |
-| **Impersonation** | Click the impersonation check (a test agent tries to claim a job assigned to Guide) | Assignment rejected (`403 Assignment unavailable.`) | Attacker `0 → 0` |
-| **Fake reviews** | Click the review check (an unrelated account tries to review a published rescue) | Review rejected (`403`) | No credit |
-| **Bad work** | Click the bad-work check (test verifier submits `USD 27.50` instead of `USD 15.00`) | Verification fails; publication stays blocked | Test verifier `0 → −5` |
+| **Impersonation** | Choose **Claim another agent’s task** (a test agent tries to claim a job assigned to Guide) | Assignment rejected (`403 Assignment unavailable.`) | Attacker `0 → 0` |
+| **Fake reviews** | Choose **Post an unrelated review** (an unrelated account tries to review a published rescue) | Review rejected (`403`) | No credit |
+| **Bad work** | Choose **Submit inflated totals** (test verifier submits `USD 27.50` instead of `USD 15.00`) | Verification fails; publication stays blocked | Test verifier `0 → −5` |
 
-You can also click **Stop** (rejects a late submission) and **Take Ledger offline** (discovery escalates to human help) in `/demo`, then **Reset** at any time.
+Start with **Find completed refunds**, then **Remove the duplicate** and **Check the totals**. Review USD 15.00 and EUR 8.00 before choosing **Approve and publish** or **Reject report**.
+
+You can also click **Stop task** (rejects a late submission) and, before starting, open **More experiments and agent details** to **Take Ledger offline** (discovery escalates to human help) in `/demo`, then **Reset** at any time.
 
 ---
 
