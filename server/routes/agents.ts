@@ -19,7 +19,7 @@ agents.post('/pair',validate(z.strictObject({name:text.max(48),role})),(req,res)
 agents.post('/revoke',validate(z.strictObject({id})),(req,res)=>{revoke(res.locals.user,req.body.id);res.json({ok:true})})
 agents.post('/ask',validate(z.strictObject({id,question:text})),(req,res)=>{res.json({id:start(res.locals.user,null,req.body.question,req.body.id)})})
 agents.post('/rescue',validate(z.strictObject({team:id})),(req,res)=>{res.json({id:start(res.locals.user,req.body.team,'Reconcile completed refunds')})})
-agents.post('/decide',validate(z.strictObject({id,action:z.enum(['note','answer','approve','reject','stop','review']),text:text.optional()})),(req,res)=>{
+agents.post('/decide',validate(z.strictObject({id,action:z.enum(['accept','note','answer','approve','reject','stop','review']),text:text.optional()})),(req,res)=>{
  decide(res.locals.user,req.body.id,req.body.action,req.body.text||'')
  res.json({ok:true})
 })

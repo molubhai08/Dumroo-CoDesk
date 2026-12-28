@@ -10,6 +10,7 @@
     "build": "tsc && tsc -p tsconfig.server.json && vite build",
     "agent:connect": "tsx agents/connector/connect.ts",
     "demo:live": "tsx scripts/live.ts",
+    "demo:defenses": "tsx scripts/defenses.ts",
     "demo:rules": "tsx scripts/live.ts --rules"
   },
   "dependencies": {

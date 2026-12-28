@@ -6,7 +6,7 @@ import type {IncomingRequest} from '../../../shared/protocol'
 
 const statusLabels:Record<string,string>={
  offered:'Assigned',working:'Working',awaiting_approval:'Awaiting approval',
- answered:'Answered',rejected:'Declined',stopped:'Stopped',blocked:'Blocked'
+ completed:'Completed',answered:'Answered',rejected:'Declined',stopped:'Stopped',blocked:'Blocked'
 }
 
 export function IncomingRequests({department}:{department:number}){

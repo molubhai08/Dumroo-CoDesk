@@ -7,7 +7,7 @@ import {fail} from '../middleware/errors'
 import type {User} from '../../shared/types'
 import type {Role,Work,Job,Agent} from '../../shared/protocol'
 import {sensitive,outsourceCommand,mentionNames} from '../../shared/protocol'
-import {events,valid} from './verification'
+import {events,valid,totalsCommand,totalsPrompt} from './verification'
 import {audit} from './audit'
 import type WebSocket from 'ws'
 
@@ -59,13 +59,13 @@ export function network(user:User){
  FROM agents a JOIN users u ON u.id=a.owner JOIN memberships m ON m.user=u.id
  JOIN departments d ON d.id=m.department WHERE a.org=? AND a.credential IS NOT NULL AND (revoked IS NULL OR a.owner=?)`).all(org,user.id) as Agent[])
  .map(a=>({...a,online:sockets.has(a.id),busy:busy(a.id)}))
- const jobs=(db.prepare('SELECT * FROM jobs WHERE org=? AND id NOT IN (SELECT job FROM external_requests) ORDER BY id DESC').all(org) as Row[])
+ const jobs=(db.prepare('SELECT * FROM jobs WHERE org=? AND (owner=? OR id NOT IN (SELECT job FROM external_requests)) ORDER BY id DESC').all(org,user.id) as Row[])
  .filter(j=>j.owner===user.id||user.membership?.role==='admin'&&j.team||
  agents.some(a=>a.owner===user.id&&JSON.parse(j.participants).includes(a.id))||
  j.team&&j.state==='published'&&allowedMember(j.team,user.id))
  .map(j=>({id:j.id,owner:j.owner,team:j.team,state:j.state,question:j.question,agent:j.agent,
  result:j.result,events:JSON.parse(j.events),reviewed:!!one('SELECT job FROM reviews WHERE job=?',j.id),
- canReview:j.owner===user.id&&!agents.some(a=>a.owner===user.id&&JSON.parse(j.participants).includes(a.id)),
+ canReview:j.owner===user.id&&['published','completed'].includes(j.state)&&!ownsWork(j,user.id),
  notes:j.team&&JSON.parse(j.participants).length>=2&&(j.owner===user.id||user.membership?.role==='admin'||
  agents.some(a=>a.owner===user.id&&JSON.parse(j.participants).includes(a.id)))?
  db.prepare('SELECT u.name,n.body,n.created FROM rescue_notes n JOIN users u ON u.id=n.author WHERE n.job=? ORDER BY n.rowid').all(j.id):undefined}))
@@ -75,13 +75,17 @@ export function network(user:User){
  WHERE j.org=? AND x.target=? AND j.state='awaiting_approval' ORDER BY x.job DESC`).all(user.id,org,user.membership?.department??null)
  return {agents,jobs,externalRequests}
 }
+function ownsWork(job:Row,user:number){
+ return [job.agent,...JSON.parse(job.participants)].some(id=>one('SELECT 1 FROM agents WHERE id=? AND owner=?',id,user))
+}
 function transmit(job:Row){
+ const input=job.question===totalsCommand&&!job.team?totalsPrompt:job.question
  const socket=sockets.get(job.agent)
  if(!socket||socket.readyState!==1)fail(409,'Agent offline.')
  const binding=chatBinding(job.agent)
  const x=external(job.id)
  if(x){
-  socket.send(JSON.stringify({outsource:true,sourceDepartment:x.sourceName,targetDepartment:x.targetName,id:job.id,offer:job.state==='offered',role:'answer',input:job.question,repository:job.state==='working'?contexts.get(job.id):undefined}))
+  socket.send(JSON.stringify({outsource:true,sourceDepartment:x.sourceName,targetDepartment:x.targetName,id:job.id,offer:job.state==='offered',role:'answer',input,repository:job.state==='working'?contexts.get(job.id):undefined}))
   return
  }
  const review=!!one('SELECT 1 FROM chat_agent_handoffs WHERE job=?',job.id)
@@ -91,7 +95,7 @@ function transmit(job:Row){
  const payload:Work={departments,repository:job.state==='working'?contexts.get(job.id):undefined,chat:!!binding,
  peers:binding?chatAgents(binding.room).filter(a=>a.id!==job.agent&&a.online&&!busy(a.id)).map(a=>a.name):undefined,
  review,id:job.id,offer:job.state==='offered',role:job.stage,
- input:job.team?JSON.stringify({events,previous:job.result}):job.question}
+ input:job.team?JSON.stringify({events,previous:job.result}):input}
  socket.send(JSON.stringify(payload))
 }
 function select(job:Row,role:Role,requested?:number){
@@ -191,6 +195,24 @@ export const respond=db.transaction((id:number,jobId:number,action:string,result
   job.state='blocked';log(job,a.name+' unavailable. Human help required.');return
  }
  if(job.state!=='working'||action!=='deliver')fail(409,'Accept first.')
+ if(!job.team&&job.stage==='answer'&&job.question===totalsCommand){
+  if(!valid('verify',result)){
+   job.state='rejected'
+   score(id,-5)
+   log(job,'Independent totals check failed. Trust -5 (floor -100).')
+   return
+  }
+  job.state='completed'
+  job.result=JSON.stringify(JSON.parse(result))
+  const binding=chatBinding(id)
+  if(x)publishExternal(job,x,job.result)
+  else if(binding){
+   if(one("SELECT 1 FROM projects WHERE room=? AND state='archived'",binding.room))fail(409,'Conversation is archived.')
+   execute('INSERT INTO chat_agent_replies(room,agent,body,created) VALUES(?,?,?,?)',binding.room,id,job.result,Date.now())
+  }
+  log(job,'Independent totals check passed. No trust change.')
+  return
+ }
  if(x){
   const needs=/^NEEDS_APPROVAL(?:\s*:|\s*$)/i
   if(needs.test(result.trim())||sensitive(job.question)||!result.trim()||result==='ESCALATE'){
@@ -260,7 +282,7 @@ export function revoke(user:User,id:number){
  audit(user.id,'agent revoked',String(id))
 }
 export const decide=db.transaction((user:User,id:number,action:string,text:string)=>{
- if(external(id))fail(403,'Use the receiving department queue.')
+ if(external(id)&&!['accept','reject','review'].includes(action))fail(403,'Use the receiving department queue.')
  const j=load(id)
  const {org,role}=scope(user)
  const ids:number[]=JSON.parse(j.participants)
@@ -290,8 +312,16 @@ export const decide=db.transaction((user:User,id:number,action:string,text:strin
     }
    }
   }
- }else if(action==='review'&&j.state==='published'&&j.owner===user.id&&text.trim()&&
- !ids.some(i=>one('SELECT id FROM agents WHERE id=? AND owner=?',i,user.id))){
+ }else if(!j.team&&j.state==='answered'&&j.owner===user.id&&['accept','reject'].includes(action)){
+  j.state=action==='accept'?'completed':'rejected'
+  log(j,'Requester human judgment: '+action+'. No trust change.')
+  audit(user.id,action,String(id))
+  return
+ }else if(action==='review'){
+  if(j.owner!==user.id||ownsWork(j,user.id))fail(403,'Only a requester who does not own the work may review.')
+  if(!['published','completed'].includes(j.state))fail(409,'Complete the task before reviewing.')
+  if(!text.trim())fail(400,'Enter a review.')
+  if(one('SELECT 1 FROM reviews WHERE job=?',id))fail(409,'Task already reviewed.')
   execute('INSERT INTO reviews VALUES(?,?,?)',id,user.id,text)
  }else fail(403,'Action unavailable for this account or task state.')
  log(j,user.name+' (#'+user.id+') · '+action+(action==='review'?' · '+text:'')+(['published','rejected'].includes(j.state)?' · rescue archived':''))
@@ -355,6 +385,7 @@ export function outsource(user:User,origin:number,target:NonNullable<ReturnType<
  transmit(job)
 }
 function publishExternal(job:Row,x:External,body:string){
+ job.result=body
  if(one("SELECT id FROM projects WHERE room=? AND state='archived'",x.room))fail(409,'Origin room is archived.')
  const reply=execute('INSERT INTO chat_agent_replies(room,agent,body,created) VALUES(?,?,?,?)',x.room,job.agent,body,Date.now())
  execute('UPDATE external_requests SET reply=? WHERE job=?',reply,job.id)

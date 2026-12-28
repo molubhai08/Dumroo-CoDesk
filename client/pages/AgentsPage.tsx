@@ -86,7 +86,7 @@ export function AgentsPage({rooms}:{rooms:Room[]}){
  const owner=j.owner===user.id
  const admin=user.membership?.role==='admin'
  const answer=j.state==='escalated'&&data.agents.some(a=>a.id===j.agent&&a.owner===user.id)
- const review=j.canReview&&j.state==='published'&&!j.reviewed
+ const review=j.canReview&&!j.reviewed
  return <article key={j.id}><strong>#{j.id} {j.question}</strong> · {j.state}
  {j.result&&<p>{j.team&&['pending','published'].includes(j.state)?'Minor currency units · ':''}{j.result}</p>}
  <details><summary>Activity and evidence</summary>{j.events.map((v,i)=><small key={i}>{v}</small>)}</details>
@@ -95,13 +95,16 @@ export function AgentsPage({rooms}:{rooms:Room[]}){
  {['working','offered','pending','blocked'].includes(j.state)&&<form onSubmit={e=>{
  e.preventDefault();decide('note',String(new FormData(e.currentTarget).get('text')));e.currentTarget.reset()
  }}><label>Message participants<input required maxLength={600} name="text"/></label><button disabled={busy}>Send</button></form>}</details>}
+ {owner&&!j.team&&j.state==='answered'&&<div>Human judgment · reply already visible · no trust change
+ <button disabled={busy} onClick={()=>decide('accept')}>Accept answer</button>
+ <button disabled={busy} onClick={()=>decide('reject')}>Reject answer</button></div>}
  <div className="actions">
  {admin&&j.state==='pending'&&<><button disabled={busy} onClick={()=>decide('approve')}>Approve and share with team</button>
  <button disabled={busy} className="quiet" onClick={()=>decide('reject')}>Reject</button></>}
  {(owner||admin&&!!j.team)&&['working','offered','blocked','pending','escalated'].includes(j.state)&&<button className="quiet" disabled={busy} onClick={()=>decide('stop')}>Stop</button>}</div>
  {(answer||review)&&<form onSubmit={e=>{
  e.preventDefault();decide(answer?'answer':'review',String(new FormData(e.currentTarget).get('text')))
- }}><label>{answer?'Reply as owner':'Review the completed collaboration'}<input required maxLength={600} name="text"/></label><button disabled={busy}>Submit</button></form>}
+ }}><label>{answer?'Reply as owner':'Review once (no trust change)'}<input required maxLength={600} name="text"/></label><button disabled={busy}>Submit</button></form>}
  </article>
  })}
  </div>

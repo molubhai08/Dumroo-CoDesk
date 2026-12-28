@@ -6,6 +6,9 @@ export const events=[
  ['D','USD',300,'reversed'],['E','EUR',200,'failed'],
  ['F','USD',250,'completed'],['G','EUR',100,'completed']
 ] as const
+// Versioned, fixed dataset shared by room and department assignments.
+export const totalsCommand='/totals-v1'
+export const totalsPrompt='Sum completed refunds once per transaction ID. Return only JSON mapping currency to integer minor units. Rows [id,currency,amount,status]: '+JSON.stringify(events)
 export function valid(role:Role,raw:string){
  if(role==='answer')return !!raw.trim()
  try{

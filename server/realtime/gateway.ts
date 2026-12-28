@@ -2,7 +2,7 @@ import type {Server} from 'node:http'
 import {WebSocketServer} from 'ws'
 import {db,one} from '../db/database'
 import {digest} from '../services/auth'
-import {sockets,respond,disconnect} from '../services/network'
+import {sockets,respond,disconnect,load} from '../services/network'
 import {reply} from '../../shared/protocol'
 export function gateway(server:Server){
  const wss=new WebSocketServer({server,path:'/connect',maxPayload:8192})
@@ -25,11 +25,25 @@ export function gateway(server:Server){
   socket.on('message',raw=>{
    try{
     if(sockets.get(id)!==socket)throw Error()
-    const data=reply.parse(JSON.parse(raw.toString()))
+    const parsed=reply.safeParse(JSON.parse(raw.toString()))
+    if(!parsed.success){
+     socket.send(JSON.stringify({status:400,error:'Invalid reply. Identity is bound to the connector.'}))
+     return
+    }
+    const data=parsed.data
     respond(id,data.id,data.action,data.result)
-    if(data.action==='deliver')socket.send(JSON.stringify({delivered:data.id}))
-   }catch{socket.send(JSON.stringify({error:'Invalid message or closed assignment.'}))}
+    if(data.action==='deliver'){
+     const {state}=load(data.id)
+     socket.send(JSON.stringify(state==='rejected'
+      ?{id:data.id,status:422,state,error:'Independent verification failed.'}
+      :{delivered:data.id,state}))
+    }
+   }catch(error){
+    const known=error instanceof Error&&'status' in error
+    socket.send(JSON.stringify(known?{status:error.status,error:error.message}:{status:400,error:'Invalid message.'}))
+   }
   })
   socket.send(JSON.stringify({connected:id}))
  })
+ return wss
 }
