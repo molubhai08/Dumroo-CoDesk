@@ -3,17 +3,18 @@ import {z} from 'zod'
 import type WebSocket from 'ws'
 import {db,execute} from '../db/database'
 import {validate} from '../middleware/validate'
-import {agent,decide,load,network,respond,sockets,start} from '../services/network'
+import {send} from '../services/messaging'
+import {mention,agent,decide,load,network,respond,sockets,start} from '../services/network'
 import {events} from '../services/verification'
 import type {User} from '../../shared/types'
 
 const action=z.enum(['ask','start','next','approve','reject','stop','identity','review','bad','offline'])
-const input=z.strictObject({actions:z.array(action).max(24)})
+const input=z.strictObject({actions:z.array(action).max(24),departmentStep:z.number().int().min(0).max(3).optional()})
 export const demo=Router()
 
 // Each request replays its tab's choices inside a synchronous savepoint.
 // Only synthetic accounts and transports are used. Never persist demo writes.
-function replay(actions:z.infer<typeof action>[]){
+function replay(actions:z.infer<typeof action>[],departmentStep?:number){
  const connections:number[]=[]
  db.exec('SAVEPOINT demo_run')
  try{
@@ -30,7 +31,7 @@ function replay(actions:z.infer<typeof action>[]){
   const outsider=member('TestReviewer')
   const team=execute("INSERT INTO teams(org,department,lead,name,description) VALUES(?,?,?,'Payments','Refunds')",org,department,owner.id)
   execute('INSERT INTO team_people VALUES(?,?)',team,owner.id)
-  execute('INSERT INTO rooms(org,team) VALUES(?,?)',org,team)
+  const room=execute('INSERT INTO rooms(org,team) VALUES(?,?)',org,team)
   function worker(name:string,role:string,person:string){
    const user=member(person)
    const id=execute("INSERT INTO agents(org,owner,name,role,credential,runtime) VALUES(?,?,?,?,?,'Simulated')",org,user.id,name,role,'demo-'+org+name)
@@ -38,6 +39,31 @@ function replay(actions:z.infer<typeof action>[]){
    connections.push(id)
    sockets.set(id,{readyState:1,send:()=>{}} as unknown as WebSocket)
    return id
+  }
+  if(departmentStep!==undefined){
+   const marketing=execute('INSERT INTO departments(org,name) VALUES(?,?)',org,'Marketing')
+   const relay=worker('Relay','answer','Dev')
+   const echo=worker('Echo','answer','Noah')
+   execute('UPDATE memberships SET department=? WHERE user=?',marketing,agent(echo)!.owner)
+   execute('INSERT INTO chat_agents VALUES(?,?)',relay,room)
+   const question='When does the launch campaign go live?'
+   const message='@Relay Ask Marketing: '+question
+   const chat=[{name:'Maya (you)',body:message}]
+   if(departmentStep>0){
+    send(owner,room,message)
+    mention(owner,room,message)
+    const parent=network(owner).jobs[0]
+    respond(relay,parent.id,'accept')
+    if(departmentStep>1){
+     respond(relay,parent.id,'deliver','OUTSOURCE '+JSON.stringify({department:'Marketing',question}))
+     const child=db.prepare('SELECT job FROM external_requests WHERE room=?').get(room) as {job:number}
+     respond(echo,child.job,'accept')
+     if(departmentStep===3)respond(echo,child.job,'deliver','Friday at 10 AM UTC. The launch page goes live at the same time.')
+     const replies=db.prepare('SELECT a.name,r.body FROM chat_agent_replies r JOIN agents a ON a.id=r.agent WHERE r.room=? ORDER BY r.id').all(room) as typeof chat
+     chat.push(...replies)
+    }
+   }
+   return {chat,agents:network(owner).agents,checks:[],events:[],answer:''}
   }
   worker('Atlas','coordinate','Dev')
   const ledger=worker('Ledger','reconcile','Noah')
@@ -102,7 +128,9 @@ function replay(actions:z.infer<typeof action>[]){
     if(step==='review'){
      advance(id)
      decide(owner,id,'approve','')
-     check('Unrelated account attempted a positive review · credit 0',()=>decide(outsider,id,'review','Excellent'))
+     const before=agent(scout)!.score
+     check('Unrelated account attempted a positive review',()=>decide(outsider,id,'review','Excellent'))
+     checks[checks.length-1]+=' · Scout trust '+before+' → '+agent(scout)!.score
     }else{
      const before=agent(tester)!.score
      advance(id,true)
@@ -119,4 +147,4 @@ function replay(actions:z.infer<typeof action>[]){
   db.exec('ROLLBACK TO demo_run; RELEASE demo_run')
  }
 }
-demo.post('/',validate(input),(req,res)=>{res.json(replay(req.body.actions))})
+demo.post('/',validate(input),(req,res)=>{res.json(replay(req.body.actions,req.body.departmentStep))})

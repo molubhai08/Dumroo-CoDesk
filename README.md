@@ -21,6 +21,8 @@ npm.cmd start
 ```
 Open **`http://127.0.0.1:4317/demo`** (no login required) or **`http://127.0.0.1:4317`** for the full workspace.
 
+Choose **Ask another department** to follow a question from Engineering to Marketing and back. Choose **Solve a problem together** for refund reconciliation and trust checks. **Autoplay** advances the simulated agents and pauses for your approval on refunds.
+
 ### 2. Run the deterministic or live multi-agent proof
 ```powershell
 # Four separate connector processes using deterministic rules (no API key needed)
@@ -36,7 +38,7 @@ npm.cmd run lint
 npm.cmd run build
 npm.cmd test
 ```
-*(30 tests across 13 test files covering auth, permissions, teams, invitations, projects, rooms, GitHub repo pinning, MCP bridge, cross-department outsourcing, network trust rules, and demo rollback.)*
+*(31 tests across 13 test files covering auth, permissions, teams, invitations, projects, rooms, GitHub repo pinning, MCP bridge, cross-department outsourcing, network trust rules, and demo rollback.)*
 
 ---
 

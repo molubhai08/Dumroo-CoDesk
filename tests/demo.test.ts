@@ -16,3 +16,15 @@ test('public demo enforces decisions and rolls back every run',async()=>{
  expect(db.prepare('SELECT * FROM users').all()).toHaveLength(0)
  expect(sockets.size).toBe(0)
 })
+
+test('department walkthrough routes the question and returns one answer without saving demo data',async()=>{
+ const run=async(departmentStep:number)=>(await request(app).post('/api/demo').send({actions:[],departmentStep}).expect(200)).body
+ const before=db.prepare('SELECT count(*) n FROM external_requests').get()
+ expect((await run(1)).chat).toHaveLength(1)
+ expect((await run(2)).chat[1].body).toContain('asked Marketing')
+ const result=await run(3)
+ expect(result.chat.map((m:{name:string})=>m.name)).toEqual(['Maya (you)','Relay','Echo'])
+ expect(result.chat[2].body).toContain('Friday')
+ expect(db.prepare('SELECT count(*) n FROM external_requests').get()).toEqual(before)
+ expect(sockets.size).toBe(0)
+})

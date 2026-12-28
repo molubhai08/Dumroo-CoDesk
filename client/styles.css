@@ -215,3 +215,15 @@ dialog::backdrop{background:#17162670}
 :root[data-theme=dark] .page-header,:root[data-theme=dark] .card-row,:root[data-theme=dark] .code-box{border-color:#262836}
 :root[data-theme=dark] .card-section{background:#161822;border-color:#262836}
 :root[data-theme=dark] .card-section h3,:root[data-theme=dark] .muted-meta{color:#a1a5b8}
+
+.tour-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:20px}
+.tour-choices h2{margin-top:20px;font-size:24px}
+.tour-choices aside{display:flex;flex-direction:column;align-items:start}
+.tour-choices p{margin-top:0;flex:1}
+.tour-choices .actions,.tour blockquote p{margin-bottom:0}
+.tour li{position:relative}
+.tour li+li{margin-top:12px}
+.tour li+li:before{content:'↓';position:absolute;top:-18px;left:20px;color:var(--ink);line-height:22px}
+.tour li[aria-current]{box-shadow:inset 3px 0 var(--ink)}
+.demo-top .actions{gap:6px}
+.demo-top button{padding:8px 10px}
