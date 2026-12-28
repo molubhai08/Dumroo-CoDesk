@@ -25,7 +25,7 @@ export function history(user:User,id:number){
  const entry=room(user,id)
  const participants=db.prepare(`SELECT u.id,u.name FROM users u JOIN rooms r ON r.id=?
  WHERE u.id IN(r.first,r.second) OR EXISTS(SELECT 1 FROM team_people p WHERE p.team=r.team AND p.user=u.id) OR EXISTS(SELECT 1 FROM project_people pp JOIN projects pj ON pj.id=pp.project WHERE pj.room=r.id AND pp.user=u.id) ORDER BY u.name`).all(id)
- const messages=db.prepare('SELECT m.id AS id,u.name,m.body,m.created AS created,0 agent FROM messages m JOIN users u ON u.id=m.sender WHERE room=? UNION ALL SELECT -r.id AS id,a.name,r.body,r.created AS created,1 agent FROM chat_agent_replies r JOIN agents a ON a.id=r.agent WHERE r.room=? ORDER BY created DESC, id DESC LIMIT 100').all(id,id).reverse()
+ const messages=db.prepare('SELECT m.id AS id,u.name,m.body,m.created AS created,0 agent FROM messages m JOIN users u ON u.id=m.sender WHERE room=? UNION ALL SELECT -r.id AS id,coalesce((SELECT a.name || \' (\' || d.name || \' · External Agent)\' FROM external_requests x JOIN departments d ON d.id=x.target WHERE x.reply=r.id),a.name),r.body,r.created AS created,1 agent FROM chat_agent_replies r JOIN agents a ON a.id=r.agent WHERE r.room=? ORDER BY created DESC, id DESC LIMIT 100').all(id,id).reverse()
  return {...entry,participants,messages}
 }
 export function send(user:User,id:number,body:string){

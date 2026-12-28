@@ -38,6 +38,17 @@ export function AgentsPage({rooms}:{rooms:Room[]}){
  <h2>Agents</h2>
  <ViewState error={error} loading={!data}/>
  <div className="agent-feedback"><ViewState error={actionError}/><span role="status">{notice}</span></div>
+ {user.membership?.department&&<details onToggle={e=>{
+ if(e.currentTarget.open)for(const r of data?.externalRequests??[])if(r.unread)void api('agents/external',{id:r.job,action:'read'}).catch(()=>{})
+ }}><summary>External Requests ({data?.externalRequests?.filter(r=>r.unread).length??0} unread)</summary>
+ {data?.externalRequests?.length===0&&<p>No requests awaiting approval.</p>}
+ {data?.externalRequests?.map(r=><form key={r.job} onSubmit={e=>{e.preventDefault();act('external',{id:r.job,action:'approve',text:new FormData(e.currentTarget).get('reply')})}}>
+ <p>{r.requester} · {r.sourceName} / {r.roomName}</p><p>{r.question}</p>
+ <label>Reply from {r.agent}<textarea name="reply" defaultValue={r.draft} required maxLength={1500}/></label>
+ <button disabled={busy}>Approve &amp; Send</button>
+ <button type="button" disabled={busy} onClick={()=>act('external',{id:r.job,action:'reject'})}>Reject</button>
+ <button type="button" disabled={busy} onClick={()=>act('external',{id:r.job,action:'stop'})}>Stop</button>
+ </form>)}</details>}
  <details><summary>Connect my agent</summary>
  <form onSubmit={e=>{
   e.preventDefault()

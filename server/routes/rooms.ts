@@ -2,7 +2,7 @@ import {attach,pin,sources,writable} from '../services/github'
 import {fail} from '../middleware/errors'
 import {z} from 'zod'
 import {db} from '../db/database'
-import {pair,mention,chatAgents} from '../services/network'
+import {destination,outsource,pair,mention,chatAgents} from '../services/network'
 import {Router} from 'express'
 import {rooms,direct,history,send} from '../services/messaging'
 import {validate} from '../middleware/validate'
@@ -23,13 +23,15 @@ roomRoutes.post('/:id',validate(messageInput),async(req,res)=>{
  const id=Number(req.params.id),user=res.locals.user,body=req.body.body
  writable(user,id)
  const name=/^@([\w-]+)\s+/.exec(body)
- const repo=name&&chatAgents(id).some(a=>a.online&&a.name.toLowerCase()===name[1].toLowerCase())
+ const target=destination(user,body)
+ const repo=target?await sources(id,target.question):name&&chatAgents(id).some(a=>a.online&&a.name.toLowerCase()===name[1].toLowerCase())
   ?await sources(id,body.slice(name[0].length)):undefined
  db.transaction(()=>{
   send(user,id,body)
   const active=pin(id)
   if(repo&&(active?.sha!==repo.sha||active.slug!==repo.slug))fail(409,'Repository changed. Retry.')
-  mention(user,id,body,repo)
+  if(target)outsource(user,id,target,repo)
+  else mention(user,id,body,repo)
  })()
  res.json({ok:true})
 })

@@ -1,7 +1,7 @@
 import {Router} from 'express'
 import {z} from 'zod'
 import {validate} from '../middleware/validate'
-import {network,pair,start,decide,revoke,redeem} from '../services/network'
+import {reviewExternal,network,pair,start,decide,revoke,redeem} from '../services/network'
 import {role} from '../../shared/protocol'
 import {rateLimit} from 'express-rate-limit'
 const id=z.number().int().positive()
@@ -16,5 +16,10 @@ agents.post('/ask',validate(z.strictObject({id,question:text})),(req,res)=>{res.
 agents.post('/rescue',validate(z.strictObject({team:id})),(req,res)=>{res.json({id:start(res.locals.user,req.body.team,'Reconcile completed refunds')})})
 agents.post('/decide',validate(z.strictObject({id,action:z.enum(['note','answer','approve','reject','stop','review']),text:text.optional()})),(req,res)=>{
  decide(res.locals.user,req.body.id,req.body.action,req.body.text||'')
+ res.json({ok:true})
+})
+
+agents.post('/external',validate(z.strictObject({id,action:z.enum(['read','approve','reject','stop']),text:z.string().max(1500).optional()})),(req,res)=>{
+ reviewExternal(res.locals.user,req.body.id,req.body.action,req.body.text)
  res.json({ok:true})
 })

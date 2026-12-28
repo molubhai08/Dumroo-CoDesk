@@ -5,6 +5,7 @@ import {scope} from './teams'
 import {fail} from '../middleware/errors'
 import type {User} from '../../shared/types'
 import type {Role,Work,Job,Agent} from '../../shared/protocol'
+import {sensitive} from '../../shared/protocol'
 import {events,valid} from './verification'
 import {audit} from './audit'
 import type WebSocket from 'ws'
@@ -57,7 +58,7 @@ export function network(user:User){
  FROM agents a JOIN users u ON u.id=a.owner JOIN memberships m ON m.user=u.id
  JOIN departments d ON d.id=m.department WHERE a.org=? AND a.credential IS NOT NULL AND (revoked IS NULL OR a.owner=?)`).all(org,user.id) as Agent[])
  .map(a=>({...a,online:sockets.has(a.id),busy:busy(a.id)}))
- const jobs=(db.prepare('SELECT * FROM jobs WHERE org=? ORDER BY id DESC').all(org) as Row[])
+ const jobs=(db.prepare('SELECT * FROM jobs WHERE org=? AND id NOT IN (SELECT job FROM external_requests) ORDER BY id DESC').all(org) as Row[])
  .filter(j=>j.owner===user.id||user.membership?.role==='admin'&&j.team||
  agents.some(a=>a.owner===user.id&&JSON.parse(j.participants).includes(a.id))||
  j.team&&j.state==='published'&&allowedMember(j.team,user.id))
@@ -67,12 +68,21 @@ export function network(user:User){
  notes:j.team&&JSON.parse(j.participants).length>=2&&(j.owner===user.id||user.membership?.role==='admin'||
  agents.some(a=>a.owner===user.id&&JSON.parse(j.participants).includes(a.id)))?
  db.prepare('SELECT u.name,n.body,n.created FROM rescue_notes n JOIN users u ON u.id=n.author WHERE n.job=? ORDER BY n.rowid').all(j.id):undefined}))
- return {agents,jobs}
+ const externalRequests=db.prepare(`SELECT x.job,x.roomName,x.sourceName,x.draft,j.question,u.name requester,a.name agent,
+ NOT EXISTS(SELECT 1 FROM external_reads r WHERE r.job=x.job AND r.user=?) unread
+ FROM external_requests x JOIN jobs j ON j.id=x.job JOIN users u ON u.id=j.owner JOIN agents a ON a.id=j.agent
+ WHERE j.org=? AND x.target=? AND j.state='awaiting_approval' ORDER BY x.job DESC`).all(user.id,org,user.membership?.department??null)
+ return {agents,jobs,externalRequests}
 }
 function transmit(job:Row){
  const socket=sockets.get(job.agent)
  if(!socket||socket.readyState!==1)fail(409,'Agent offline.')
  const binding=chatBinding(job.agent)
+ const x=external(job.id)
+ if(x){
+  socket.send(JSON.stringify({outsource:true,sourceDepartment:x.sourceName,targetDepartment:x.targetName,id:job.id,offer:job.state==='offered',role:'answer',input:job.question,repository:job.state==='working'?contexts.get(job.id):undefined}))
+  return
+ }
  const payload:Work={repository:job.state==='working'?contexts.get(job.id):undefined,chat:!!binding,
  peers:binding?chatAgents(binding.room).filter(a=>a.id!==job.agent&&a.online&&!busy(a.id)).map(a=>a.name):undefined,
  review:!!one('SELECT 1 FROM chat_agent_handoffs WHERE job=?',job.id),id:job.id,offer:job.state==='offered',role:job.stage,
@@ -149,6 +159,9 @@ export const respond=db.transaction((id:number,jobId:number,action:string,result
  const a=agent(id)
  const job=load(jobId)
  if(!a||job.agent!==id||a.org!==job.org||job.team&&a.dept!==job.department)fail(403,'Assignment unavailable.')
+ const x=external(jobId)
+ if(x&&a.dept!==x.target)fail(403,'Receiving department required.')
+ if(x&&action==='accept'&&job.state==='offered')audit(a.owner,'external request claimed',String(jobId))
  if(action==='accept'&&job.state==='offered'){
   job.state='working'
   job.participants=JSON.stringify([...JSON.parse(job.participants),id])
@@ -161,6 +174,19 @@ export const respond=db.transaction((id:number,jobId:number,action:string,result
   job.state='blocked';log(job,a.name+' unavailable. Human help required.');return
  }
  if(job.state!=='working'||action!=='deliver')fail(409,'Accept first.')
+ if(x){
+  const needs=/^NEEDS_APPROVAL(?:\s*:|\s*$)/i
+  if(needs.test(result.trim())||sensitive(job.question)||!result.trim()||result==='ESCALATE'){
+   execute('UPDATE external_requests SET draft=? WHERE job=?',result.trim().replace(needs,'').trim(),jobId)
+   job.state='awaiting_approval'
+  }else{
+   const refs=contexts.get(jobId)?.files.map(f=>f.url).join('\n')
+   publishExternal(job,x,result+(refs?'\n'+refs:''))
+   job.state='answered'
+  }
+  log(job,'External request '+job.state)
+  return
+ }
  if(job.stage==='answer'){
   job.state=result==='ESCALATE'||!result.trim()?'escalated':'answered'
   job.result=job.state==='answered'?result:''
@@ -213,6 +239,7 @@ export function revoke(user:User,id:number){
  audit(user.id,'agent revoked',String(id))
 }
 export const decide=db.transaction((user:User,id:number,action:string,text:string)=>{
+ if(external(id))fail(403,'Use the receiving department queue.')
  const j=load(id)
  const {org,role}=scope(user)
  const ids:number[]=JSON.parse(j.participants)
@@ -248,4 +275,48 @@ export const decide=db.transaction((user:User,id:number,action:string,text:strin
  }else fail(403,'Action unavailable for this account or task state.')
  log(j,user.name+' (#'+user.id+') · '+action+(action==='review'?' · '+text:'')+(['published','rejected'].includes(j.state)?' · rescue archived':''))
  audit(user.id,action,String(id))
+})
+
+type External={job:number;room:number;target:number;sourceName:string;targetName:string;roomName:string;draft:string}
+const externalQuery='SELECT x.*,d.name targetName FROM external_requests x JOIN departments d ON d.id=x.target'
+function external(id:number){return one<External>(externalQuery+' WHERE job=?',id)}
+export function destination(user:User,body:string){
+ if(!/^@outsource(?:\s|$)/i.test(body))return
+ const request=body.slice(10).trim()
+ const departments=db.prepare('SELECT id,name FROM departments WHERE org=? ORDER BY length(name) DESC').all(scope(user).org) as {id:number;name:string}[]
+ const target=departments.find(d=>request.slice(0,d.name.length).toLowerCase()===d.name.toLowerCase()&&/^\s/.test(request.slice(d.name.length)))
+ if(!target)fail(400,'Specify a department and a question.')
+ return {...target,question:request.slice(target.name.length).trim()}
+}
+export function outsource(user:User,origin:number,target:NonNullable<ReturnType<typeof destination>>,repo?:Work['repository']){
+ const membership=scope(user)
+ const candidates=db.prepare("SELECT a.id FROM agents a JOIN memberships m ON m.user=a.owner AND m.org=a.org WHERE a.org=? AND m.department=? AND a.role='answer' AND a.revoked IS NULL ORDER BY a.score DESC,a.id").all(membership.org,target.id) as {id:number}[]
+ const candidate=candidates.find(a=>sockets.get(a.id)?.readyState===1&&!busy(a.id))
+ if(!candidate)fail(409,'No idle answer agent in that department.')
+ const id=execute("INSERT INTO jobs(owner,org,department,question,state,stage,agent) VALUES(?,?,?,?,'offered','answer',?)",user.id,membership.org,target.id,target.question,candidate.id)
+ const originRoom=room(user,origin)
+ execute('INSERT INTO external_requests(job,room,target,sourceName,roomName) VALUES(?,?,?,?,?)',id,origin,target.id,membership.departmentName||'Unassigned',originRoom.team||originRoom.project?originRoom.name:'Direct chat #'+origin)
+ if(repo)contexts.set(id,repo)
+ const job=load(id)
+ log(job,'External request created')
+ audit(user.id,'external request created',String(id))
+ transmit(job)
+}
+function publishExternal(job:Row,x:External,body:string){
+ if(one("SELECT id FROM projects WHERE room=? AND state='archived'",x.room))fail(409,'Origin room is archived.')
+ const reply=execute('INSERT INTO chat_agent_replies(room,agent,body,created) VALUES(?,?,?,?)',x.room,job.agent,body,Date.now())
+ execute('UPDATE external_requests SET reply=? WHERE job=?',reply,job.id)
+}
+export const reviewExternal=db.transaction((user:User,id:number,action:string,text?:string)=>{
+ const x=external(id),m=scope(user)
+ if(!x||m.department!==x.target||load(id).org!==m.org)fail(403,'Receiving department required.')
+ const job=load(id)
+ if(job.state!=='awaiting_approval')fail(409,'Request already closed.')
+ if(action==='read'){execute('INSERT OR IGNORE INTO external_reads VALUES(?,?)',id,user.id);return}
+ const body=(text??x.draft).trim()
+ if(action==='approve'&&!body)fail(400,'Enter a reply to send.')
+ if(action!=='stop')publishExternal(job,x,action==='approve'?body:'The receiving department declined this request.')
+ job.state=action==='approve'?'answered':action==='reject'?'rejected':'stopped'
+ log(job,'External request '+action)
+ audit(user.id,'external request '+action,String(id))
 })
