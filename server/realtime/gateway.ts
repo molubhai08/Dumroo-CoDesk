@@ -13,7 +13,7 @@ export function gateway(server:Server){
   if(!row||req.headers.origin){socket.close(1008);return}
   if(sockets.has(row.id)){socket.close(1013,'Already connected');return}
   const id=row.id
-  const runtimes:Record<string,string>={codex:'Codex CLI',openai:'OpenAI-compatible',gemini:'Gemini API',claude:'Anthropic Claude',webhook:'Custom Webhook'}
+  const runtimes:Record<string,string>={antigravity:'Antigravity MCP',codex:'Codex CLI',openai:'OpenAI-compatible',gemini:'Gemini API',claude:'Anthropic Claude',webhook:'Custom Webhook'}
   const runtime=runtimes[String(req.headers['x-runtime']||'')]||'Rule-based'
   db.prepare('UPDATE agents SET runtime=? WHERE id=?').run(runtime,id)
   sockets.set(id,socket)
@@ -27,6 +27,7 @@ export function gateway(server:Server){
     if(sockets.get(id)!==socket)throw Error()
     const data=reply.parse(JSON.parse(raw.toString()))
     respond(id,data.id,data.action,data.result)
+    if(data.action==='deliver')socket.send(JSON.stringify({delivered:data.id}))
    }catch{socket.send(JSON.stringify({error:'Invalid message or closed assignment.'}))}
   })
   socket.send(JSON.stringify({connected:id}))

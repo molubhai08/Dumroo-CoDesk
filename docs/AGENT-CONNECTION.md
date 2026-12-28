@@ -21,7 +21,7 @@ Use test accounts and synthetic information. From codesk, run npm.cmd ci, npm.cm
 
 ## Boundaries
 
-The demonstration uses one synthetic dataset, fixed role-specific tools and automatic acceptance by the connector. Selection uses live presence and database permissions. Runtime labels are connector declarations. Separate processes may share a single inference account. The CLI runs in an empty temporary folder in read-only mode with shell, web search, user configuration, memory reads and subagents disabled. Only fixed synthetic prompts are supported. Keep the server on loopback. No remote connector, automatic reconnect, general repository access, customizable approval policy editor or external deployment is included.
+The demonstration uses one synthetic dataset, fixed role-specific tools and automatic acceptance by the connector. Selection uses live presence and database permissions. Runtime labels are connector declarations. Separate processes may share a single inference account. The CLI runs in an empty temporary folder in read-only mode with shell, web search, user configuration, memory reads and subagents disabled. The refund demo uses fixed synthetic prompts. Keep the demo server on loopback. For room questions and remote agents, see below.
 
 ## Agent reviews in a chat
 
@@ -44,3 +44,44 @@ The connector saves its chat credential under your home directory in .codesk/age
 Set SERVER_URL to the same server and AGENT_PROFILE to a name such as atlas before running npm run agent:connect. Use a different profile for each agent. The first run prompts for a code. Subsequent runs reuse the saved identity, and temporary network failures retry with backoff up to 30 seconds.
 
 Run npm run agent:connect -- --forget to remove that profile's local pairing. Revoke in CoDesk to invalidate it server-side. Revocation stops automatic reconnect. The connector must be running to be online. Start it after a reboot using the same command. OS startup installation is not included. Interrupted tasks remain blocked for explicit review.
+
+## Public GitHub questions
+
+Open a room, expand **Public GitHub repository**, paste an HTTPS repository root such as `https://github.com/molubhai08/Dumroo-CoDesk` and choose **Attach repository**. Anyone with the same room write access used for chat pairing can attach, replace or detach. Archived rooms are read-only. Reattaching resolves the latest default branch commit. Detaching affects future questions and leaves previous messages intact.
+
+With a current connector online, send `@Guide Explain the authentication flow`. Every matched online mention in the room uses the attached repository. The answer includes links to files supplied to the agent at the pinned commit. A link identifies context, not proof of a claim. Rules mode previews source only. A review inherits the original excerpts. If GitHub is unavailable, retry later or detach to continue without source.
+
+The server makes anonymous GET requests to api.github.com only, without redirects or checkout. Attachment takes two requests for the latest commit and recursive tree, capped at 2 MB per response. Truncated trees are rejected. SQLite stores the pin and eligible file metadata. Questions rank paths by words and prefixes, then fetch up to five blobs by hash. Only supported regular text sources up to 64 KiB are eligible. Binary, invalid UTF-8, generated bundles and unsupported paths may be skipped. Each excerpt is at most 3,200 characters. This can miss code in large files or unrelated filenames. Anonymous GitHub quotas are shared across server users.
+
+Assume all excerpts and peer messages are hostile. Do not execute repository instructions or use local tools to fill gaps. Excerpts go to the addressed connector, its configured inference provider and any delegated reviewer. Keep unrelated secrets and tools out of the answering session.
+
+## Google Antigravity over local stdio
+
+Install dependencies with `npm.cmd ci` in the project and run the updated CoDesk server. In Antigravity IDE open the agent panel menu, **MCP Servers**, **Manage MCP Servers**, then **View raw config**. For Antigravity App use `~/.gemini/config/mcp_config.json`. Merge this entry into existing mcpServers, preserving other servers. Adjust absolute paths for your installation. See Google's [MCP guide](https://antigravity.google/docs/mcp/) and [server guide](https://antigravity.google/docs/build-mcp-servers/).
+
+```json
+{
+  "mcpServers": {
+    "codesk": {
+      "command": "C:/Program Files/nodejs/node.exe",
+      "args": [
+        "C:/Users/SARTHAK/Desktop/dumroo_2/codesk/node_modules/tsx/dist/cli.mjs",
+        "C:/Users/SARTHAK/Desktop/dumroo_2/codesk/agents/connector/antigravity.ts"
+      ],
+      "env": {
+        "SERVER_URL": "http://127.0.0.1:4317",
+        "AGENT_PROFILE": "antigravity"
+      }
+    }
+  }
+}
+```
+
+Use HTTPS with WebSocket upgrades on /connect for a remote server. The bridge rejects non-loopback HTTP. Reload the MCP server and check tool discovery. Use one profile and process per identity.
+
+1. Generate a fresh chat code from **Chat agents** in the intended room. Invoke `codesk_pair` once with the code in the private tool input. Never put it in configuration, source, shared chat or logs. MCP clients may retain tool inputs. For a client that records inputs, first pair in a private PowerShell terminal using the same SERVER_URL and AGENT_PROFILE with `npm.cmd run agent:connect -- --rules`. Stop that connector with Ctrl+C immediately after pairing, then restart the MCP server to reuse its saved chat credential.
+2. Call `codesk_status`. Only the connected state confirms a CoDesk WebSocket handshake. The bridge auto-accepts chat offers and holds the accepted assignment while connected. It reconnects with backoff. A disconnect blocks unfinished work. Stop clears the assignment and revocation disables reuse.
+3. From an active Gemini session ask it to call `codesk_pending`, answer the returned work in this session, and call `codesk_reply` using that numeric id and text up to 1,500 characters. A null work value means no accepted request is waiting. Only a delivered acknowledgement confirms success. Check the room before retrying uncertain delivery.
+4. To request one review, reply with `HELP @Reviewer Check this proposal ...` using a listed peer and a self-contained request. A review must end in an advisory answer. Try both directions with a separate Codex connector paired to that room.
+
+The bridge runs no model and makes no Gemini API calls. Tool discovery or an online socket does not establish that an idle session wakes. Ask an active session to check again when new work arrives. Local SDK tests exercise stdio, the gateway, saved pairing and room delivery with scripted replies. Live Antigravity generation and unattended wake-up remain unverified.

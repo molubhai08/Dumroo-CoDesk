@@ -7,7 +7,7 @@ export const reply=z.strictObject({
  action:z.enum(['accept','decline','deliver','error']),
  result:z.string().max(1500).optional()
 })
-export type Work={chat?:boolean;peers?:string[];review?:boolean;id:number;offer:boolean;role:Role;input:string}
+export type Work={repository?:{sha:string;files:{path:string;url:string;excerpt:string}[]};chat?:boolean;peers?:string[];review?:boolean;id:number;offer:boolean;role:Role;input:string}
 export type Agent={id:number;name:string;owner:number;person:string;department:string;role:Role;online:boolean;score:number;busy:boolean;runtime:string;revoked:number|null}
 export type Job={id:number;owner:number;team:number|null;question:string;state:string;agent:number;result:string;events:string[];reviewed:boolean;canReview:boolean;notes?:{name:string;body:string;created:number}[]}
 export type Network={agents:Agent[];jobs:Job[]}

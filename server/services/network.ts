@@ -9,6 +9,7 @@ import {events,valid} from './verification'
 import {audit} from './audit'
 import type WebSocket from 'ws'
 
+const contexts=new Map<number,NonNullable<Work['repository']>>()
 export const sockets=new Map<number,WebSocket>()
 type Row=Omit<Job,'events'|'reviewed'>&{org:number;department:number;events:string;stage:Role;participants:string}
 export function agent(id:number){
@@ -28,10 +29,10 @@ export const pair=db.transaction((user:User,name:string,role:Role,chat?:number)=
  audit(user.id,'agent pairing requested',name)
  return code
 })
-export const redeem=db.transaction((code:string)=>{
+export const redeem=db.transaction((code:string,chatOnly=false)=>{
  const secret=token()
  const found=one<{id:number;role:Role}>('SELECT id,role FROM agents WHERE code=? AND expires>? AND revoked IS NULL',digest(code),Date.now())
- if(!found)fail(403,'Invalid or expired connection code.')
+ if(!found||chatOnly&&!chatBinding(found.id))fail(403,'Invalid or expired connection code.')
  execute('UPDATE agents SET code=NULL,credential=? WHERE id=?',digest(secret),found.id)
  return {...found,secret}
 })
@@ -42,6 +43,7 @@ function busy(id:number){
  return !!one("SELECT id FROM jobs WHERE agent=? AND state IN ('offered','working')",id)
 }
 function log(job:Row,message:string){
+ if(job.state!=='working'&&job.state!=='offered')contexts.delete(job.id)
  job.events=JSON.stringify([...JSON.parse(job.events),new Date().toISOString()+' · '+message])
  execute('UPDATE jobs SET events=?,state=?,agent=?,stage=?,result=?,participants=? WHERE id=?',
  job.events,job.state,job.agent,job.stage,job.result,job.participants,job.id)
@@ -71,7 +73,7 @@ function transmit(job:Row){
  const socket=sockets.get(job.agent)
  if(!socket||socket.readyState!==1)fail(409,'Agent offline.')
  const binding=chatBinding(job.agent)
- const payload:Work={chat:!!binding,
+ const payload:Work={repository:job.state==='working'?contexts.get(job.id):undefined,chat:!!binding,
  peers:binding?chatAgents(binding.room).filter(a=>a.id!==job.agent&&a.online&&!busy(a.id)).map(a=>a.name):undefined,
  review:!!one('SELECT 1 FROM chat_agent_handoffs WHERE job=?',job.id),id:job.id,offer:job.state==='offered',role:job.stage,
  input:job.team?JSON.stringify({events,previous:job.result}):job.question}
@@ -111,7 +113,7 @@ export function chatAgents(roomId:number){
  WHERE c.room=? AND a.revoked IS NULL AND a.credential IS NOT NULL ORDER BY a.name`).all(roomId) as {id:number;name:string;owner:number}[])
  .map(a=>({...a,online:sockets.has(a.id)}))
 }
-export function mention(user:User,roomId:number,body:string){
+export function mention(user:User,roomId:number,body:string,repo?:Work['repository']){
  const match=/^@([A-Za-z0-9_-]+)\s+([\s\S]+)$/.exec(body)
  if(!match)return
  const target=chatAgents(roomId).find(a=>a.name.toLowerCase()===match[1].toLowerCase())
@@ -119,6 +121,7 @@ export function mention(user:User,roomId:number,body:string){
  if(!target.online||busy(target.id))fail(409,'Agent is offline or busy. Try again shortly.')
  const {org,department}=scope(user)
  const id=execute("INSERT INTO jobs(owner,org,department,question,state,stage,agent) VALUES(?,?,?,?,'offered','answer',?)",user.id,org,department,match[2],target.id)
+ if(repo)contexts.set(id,repo)
  transmit(load(id))
 }
 function handoff(job:Row,roomId:number,answer:string){
@@ -135,6 +138,8 @@ function handoff(job:Row,roomId:number,answer:string){
  const id=execute("INSERT INTO jobs(owner,org,department,question,state,stage,agent) VALUES(?,?,?,?,'offered','answer',?)",
   job.owner,job.org,job.department,request[2],target.id)
  execute('INSERT INTO chat_agent_handoffs(job,parent) VALUES(?,?)',id,job.id)
+ const repo=contexts.get(job.id)
+ if(repo)contexts.set(id,repo)
  transmit(load(id))
 }
 function score(id:number,delta:number){
@@ -162,8 +167,11 @@ export const respond=db.transaction((id:number,jobId:number,action:string,result
   const chat=chatBinding(id)
   if(chat&&!one("SELECT r.id FROM rooms r LEFT JOIN projects p ON p.room=r.id WHERE r.id=? AND coalesce(p.state,'')<>'archived'",chat.room))
    fail(409,'Conversation is archived.')
+  const repo=contexts.get(job.id)
+  const references=repo&&job.result&&!job.result.startsWith('HELP @')
+   ?'\nSources inspected:\n'+repo.files.map(f=>f.url).join('\n'):''
   if(chat)execute('INSERT INTO chat_agent_replies(room,agent,body,created) VALUES(?,?,?,?)',
-   chat.room,id,job.result||'I could not answer this request.',Date.now())
+   chat.room,id,job.result+references||'I could not answer this request.',Date.now())
   if(chat&&job.result)handoff(job,chat.room,job.result)
   log(job,a.name+' · '+job.state)
   return
@@ -218,6 +226,7 @@ export const decide=db.transaction((user:User,id:number,action:string,text:strin
   j.state='answered';j.result=text
  }else if(action==='stop'&&(j.owner===user.id||role==='admin'&&j.team)&&['offered','working','blocked','pending','escalated'].includes(j.state)){
   j.state='stopped'
+  if(chatBinding(j.agent))sockets.get(j.agent)?.send(JSON.stringify({closed:id}))
  }else if(['approve','reject'].includes(action)&&role==='admin'&&j.state==='pending'&&j.team){
   j.state=action==='approve'?'published':'rejected'
   if(action==='approve'){

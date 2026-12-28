@@ -7,7 +7,7 @@ import {rateLimit} from 'express-rate-limit'
 const id=z.number().int().positive()
 const text=z.string().trim().min(1).max(600)
 export const connector=Router()
-connector.post('/',rateLimit({limit:25,windowMs:60000}),validate(z.strictObject({code:z.string().length(64)})),(req,res)=>{res.json(redeem(req.body.code))})
+connector.post('/',rateLimit({limit:25,windowMs:60000}),validate(z.strictObject({code:z.string().length(64),chatOnly:z.boolean().optional()})),(req,res)=>{res.json(redeem(req.body.code,req.body.chatOnly))})
 export const agents=Router()
 agents.get('/',(_req,res)=>{res.json(network(res.locals.user))})
 agents.post('/pair',validate(z.strictObject({name:text.max(48),role})),(req,res)=>{res.json({code:pair(res.locals.user,req.body.name,req.body.role)})})

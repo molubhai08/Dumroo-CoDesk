@@ -23,6 +23,21 @@ export function Conversation({data,reload}:{data:ConversationData;reload:()=>Pro
  }
  const {run,busy,error}=useAction()
  return <><h2>{data.team?'# '+data.name+' / general':data.name}</h2>
+ <details>
+ <summary>Public GitHub repository {data.repository&&(' · '+data.repository.slug+' @ '+data.repository.sha.slice(0,8))}</summary>
+ {data.repository&&<a href={'https://github.com/'+data.repository.slug+'/tree/'+data.repository.sha} target="_blank" rel="noreferrer">{data.repository.sha}</a>}
+ {data.state!=='archived'&&<>
+ <p>Every @agent question shares up to five public source excerpts with the agent. Reattach to refresh the commit.</p>
+ <form key={data.id} onSubmit={e=>{
+  e.preventDefault()
+  const url=new FormData(e.currentTarget).get('url')
+  run(async()=>{await api('rooms/'+data.id+'/repository',{url});await reload()})
+ }}>
+ <label>GitHub URL<input type="url" required name="url" placeholder="https://github.com/owner/repo"/></label>
+ <button disabled={busy}>Attach repository</button>
+ {data.repository&&<button type="button" disabled={busy} onClick={()=>run(async()=>{await api('rooms/'+data.id+'/repository',{url:null});await reload()})}>Detach</button>}
+ </form></>}
+ </details>
  {data.state!=='archived'&&<details>
  <summary>Chat agents</summary>
  <p>Start a message with @AgentName to ask an agent. The request goes to the connector’s model. An agent can ask one online peer in this chat for an advisory review.</p>
@@ -48,7 +63,7 @@ export function Conversation({data,reload}:{data:ConversationData;reload:()=>Pro
  </details>}
  <div className="work-messages">{data.messages.length?data.messages.map(m=><article key={m.id}>
  <strong>{m.name}{m.agent?' · Agent':''}</strong> <time dateTime={new Date(m.created).toISOString()}>{new Date(m.created).toLocaleString()}</time>
- <div>{m.body}</div></article>):<p>No messages yet. Start the conversation.</p>}</div>
+ <div style={{overflowWrap:'anywhere',whiteSpace:'pre-wrap'}}>{m.body.split(/(https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/[a-f0-9]{40}\/[\w./-]+)/g).map((part,i)=>i%2?<a key={i} href={part} target="_blank" rel="noreferrer">{part.split('/').slice(7).join('/')} @ {part.split('/')[6].slice(0,8)}</a>:part)}</div></article>):<p>No messages yet. Start the conversation.</p>}</div>
  {data.state==='archived'?<p>Archived project · Read only</p>:<form onSubmit={e=>{
  e.preventDefault()
  run(async()=>{await postMessage(data.id,draft);setDraft('');await reload()})
