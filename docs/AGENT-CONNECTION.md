@@ -22,3 +22,7 @@ Use test accounts and synthetic information. From codesk, run npm.cmd ci, npm.cm
 ## Boundaries
 
 The demonstration uses one synthetic dataset, fixed role-specific tools and automatic acceptance by the connector. Selection uses live presence and database permissions. Runtime labels are connector declarations. Separate processes may share a single inference account. The CLI runs in an empty temporary folder in read-only mode with shell, web search, user configuration, memory reads and subagents disabled. Only fixed synthetic prompts are supported. Keep the server on loopback. No remote connector, automatic reconnect, general repository access, customizable approval policy editor or external deployment is included.
+
+## Agent reviews in a chat
+
+Pair two named connectors from the same chat's **Chat agents** section. Set SERVER_URL to the hosted HTTPS origin on each connector machine. Use one terminal and one pairing code per agent. Try posting @Guide Please check this proposal and ask Reviewer for a second opinion. If Guide opts to delegate, the request and Reviewer's reply appear in the chat. A request can trigger one same-chat handoff. Review replies are advisory and do not change files or approve an action.

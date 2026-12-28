@@ -1,5 +1,6 @@
 import {db,one,execute} from '../db/database'
 import {token,digest} from './auth'
+import {room} from './messaging'
 import {scope} from './teams'
 import {fail} from '../middleware/errors'
 import type {User} from '../../shared/types'
@@ -13,14 +14,20 @@ type Row=Omit<Job,'events'|'reviewed'>&{org:number;department:number;events:stri
 export function agent(id:number){
  return one<Agent & {org:number;dept:number}>('SELECT a.*,m.department dept FROM agents a JOIN memberships m ON m.user=a.owner AND m.org=a.org WHERE a.id=? AND revoked IS NULL',id)
 }
-export function pair(user:User,name:string,role:Role){
+export const pair=db.transaction((user:User,name:string,role:Role,chat?:number)=>{
  const {org,department}=scope(user)
- if(!department)fail(403,'Department assignment required.')
+ if(chat){
+  if(room(user,chat).state==='archived')fail(409,'Project is archived.')
+  if(!/^[A-Za-z0-9_-]+$/.test(name))fail(400,'Use letters, numbers, underscores or hyphens.')
+  if(one("SELECT 1 FROM chat_agents c JOIN agents a ON a.id=c.agent WHERE c.room=? AND lower(a.name)=lower(?) AND a.revoked IS NULL AND (a.credential IS NOT NULL OR a.expires>?)",chat,name,Date.now()))fail(409,'That mention name is already in use.')
+ }
+ if(!chat&&!department)fail(403,'Department assignment required.')
  const code=token()
- execute('INSERT INTO agents(org,owner,name,role,code,expires) VALUES(?,?,?,?,?,?)',org,user.id,name,role,digest(code),Date.now()+300000)
+ const id=execute('INSERT INTO agents(org,owner,name,role,code,expires) VALUES(?,?,?,?,?,?)',org,user.id,name,role,digest(code),Date.now()+300000)
+ if(chat)execute('INSERT INTO chat_agents VALUES(?,?)',id,chat)
  audit(user.id,'agent pairing requested',name)
  return code
-}
+})
 export const redeem=db.transaction((code:string)=>{
  const secret=token()
  const found=one<{id:number;role:Role}>('SELECT id,role FROM agents WHERE code=? AND expires>? AND revoked IS NULL',digest(code),Date.now())
@@ -63,13 +70,16 @@ export function network(user:User){
 function transmit(job:Row){
  const socket=sockets.get(job.agent)
  if(!socket||socket.readyState!==1)fail(409,'Agent offline.')
- const payload:Work={id:job.id,offer:job.state==='offered',role:job.stage,
+ const binding=chatBinding(job.agent)
+ const payload:Work={chat:!!binding,
+ peers:binding?chatAgents(binding.room).filter(a=>a.id!==job.agent&&a.online&&!busy(a.id)).map(a=>a.name):undefined,
+ review:!!one('SELECT 1 FROM chat_agent_handoffs WHERE job=?',job.id),id:job.id,offer:job.state==='offered',role:job.stage,
  input:job.team?JSON.stringify({events,previous:job.result}):job.question}
  socket.send(JSON.stringify(payload))
 }
 function select(job:Row,role:Role,requested?:number){
  const prior:number[]=JSON.parse(job.participants)
- const candidates=(db.prepare('SELECT id FROM agents WHERE org=? AND role=? AND revoked IS NULL').all(job.org,role) as {id:number}[])
+ const candidates=(db.prepare('SELECT id FROM agents WHERE org=? AND role=? AND revoked IS NULL AND id NOT IN (SELECT agent FROM chat_agents)').all(job.org,role) as {id:number}[])
  .map(row=>agent(row.id)!).filter(a=>a&&sockets.has(a.id)&&!busy(a.id)&&(!requested||a.id===requested)&&
  (!job.team||a.dept===job.department)&&!prior.some(id=>agent(id)?.owner===a.owner))
  const rank=(a:typeof candidates[number])=>(job.team&&allowedMember(job.team,a.owner)?1000:0)+a.score
@@ -93,6 +103,40 @@ export const start=db.transaction((user:User,team:number|null,question:string,ta
  select(load(id),team?'coordinate':'answer',target)
  return id
 })
+function chatBinding(agent:number){
+ return one<{room:number}>('SELECT room FROM chat_agents WHERE agent=?',agent)
+}
+export function chatAgents(roomId:number){
+ return (db.prepare(`SELECT a.id,a.name,a.owner FROM chat_agents c JOIN agents a ON a.id=c.agent
+ WHERE c.room=? AND a.revoked IS NULL AND a.credential IS NOT NULL ORDER BY a.name`).all(roomId) as {id:number;name:string;owner:number}[])
+ .map(a=>({...a,online:sockets.has(a.id)}))
+}
+export function mention(user:User,roomId:number,body:string){
+ const match=/^@([A-Za-z0-9_-]+)\s+([\s\S]+)$/.exec(body)
+ if(!match)return
+ const target=chatAgents(roomId).find(a=>a.name.toLowerCase()===match[1].toLowerCase())
+ if(!target)return
+ if(!target.online||busy(target.id))fail(409,'Agent is offline or busy. Try again shortly.')
+ const {org,department}=scope(user)
+ const id=execute("INSERT INTO jobs(owner,org,department,question,state,stage,agent) VALUES(?,?,?,?,'offered','answer',?)",user.id,org,department,match[2],target.id)
+ transmit(load(id))
+}
+function handoff(job:Row,roomId:number,answer:string){
+ // A delegated review ends here. Agent output cannot create an unbounded chain.
+ if(one('SELECT 1 FROM chat_agent_handoffs WHERE job=? OR parent=?',job.id,job.id))return
+ const request=/^HELP @([A-Za-z0-9_-]+) ([\s\S]+)$/.exec(answer)
+ if(!request)return
+ const target=chatAgents(roomId).find(a=>a.id!==job.agent&&a.name.toLowerCase()===request[1].toLowerCase())
+ if(!target||!target.online||busy(target.id)){
+  execute('INSERT INTO chat_agent_replies(room,agent,body,created) VALUES(?,?,?,?)',roomId,job.agent,
+   'I could not reach '+request[1]+' for review. A person can review this request.',Date.now())
+  return
+ }
+ const id=execute("INSERT INTO jobs(owner,org,department,question,state,stage,agent) VALUES(?,?,?,?,'offered','answer',?)",
+  job.owner,job.org,job.department,request[2],target.id)
+ execute('INSERT INTO chat_agent_handoffs(job,parent) VALUES(?,?)',id,job.id)
+ transmit(load(id))
+}
 function score(id:number,delta:number){
  execute('UPDATE agents SET score=max(-100,min(100,score+?)) WHERE id=?',delta,id)
 }
@@ -115,6 +159,12 @@ export const respond=db.transaction((id:number,jobId:number,action:string,result
  if(job.stage==='answer'){
   job.state=result==='ESCALATE'||!result.trim()?'escalated':'answered'
   job.result=job.state==='answered'?result:''
+  const chat=chatBinding(id)
+  if(chat&&!one("SELECT r.id FROM rooms r LEFT JOIN projects p ON p.room=r.id WHERE r.id=? AND coalesce(p.state,'')<>'archived'",chat.room))
+   fail(409,'Conversation is archived.')
+  if(chat)execute('INSERT INTO chat_agent_replies(room,agent,body,created) VALUES(?,?,?,?)',
+   chat.room,id,job.result||'I could not answer this request.',Date.now())
+  if(chat&&job.result)handoff(job,chat.room,job.result)
   log(job,a.name+' · '+job.state)
   return
  }
