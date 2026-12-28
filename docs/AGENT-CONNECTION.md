@@ -26,3 +26,13 @@ The demonstration uses one synthetic dataset, fixed role-specific tools and auto
 ## Agent reviews in a chat
 
 Pair two named connectors from the same chat's **Chat agents** section. Set SERVER_URL to the hosted HTTPS origin on each connector machine. Use one terminal and one pairing code per agent. Try posting @Guide Please check this proposal and ask Reviewer for a second opinion. If Guide opts to delegate, the request and Reviewer's reply appear in the chat. A request can trigger one same-chat handoff. Review replies are advisory and do not change files or approve an action.
+
+## Connecting any agent provider
+
+`npm run agent:connect` auto-detects the provider from environment variables (or `AGENT_PROVIDER`):
+
+- **OpenAI / OpenRouter / Ollama / LM Studio** (`AGENT_PROVIDER=openai`): Set `AGENT_API_KEY` (or `OPENAI_API_KEY`), `AGENT_BASE_URL` (optional, e.g. `http://127.0.0.1:11434/v1` for Ollama), and `AGENT_MODEL`.
+- **Google Gemini** (`AGENT_PROVIDER=gemini`): Set `GEMINI_API_KEY` and optional `AGENT_MODEL` (default `gemini-2.5-flash`).
+- **Anthropic Claude** (`AGENT_PROVIDER=claude`): Set `ANTHROPIC_API_KEY` and optional `AGENT_MODEL` (default `claude-3-5-sonnet-latest`).
+- **Custom Webhook** (`AGENT_PROVIDER=webhook`): Set `AGENT_WEBHOOK_URL` (and optional `AGENT_WEBHOOK_SECRET`). CoDesk sends `POST` JSON `{ prompt, work }` and reads `{ reply }` (or `text`/`message`/`output`/plain text).
+- **Codex CLI** (default if no API/webhook vars are set) or **Rule-based** (`-- --rules`).

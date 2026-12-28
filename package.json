@@ -13,6 +13,7 @@
     "demo:rules": "tsx scripts/live.ts --rules"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "argon2": "^0.45.3",
     "better-sqlite3": "^11.10.0",
     "cookie-parser": "^1.4.7",

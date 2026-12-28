@@ -12,7 +12,8 @@ export function gateway(server:Server){
   const row=key&&one<{id:number}>('SELECT id FROM agents WHERE credential=? AND revoked IS NULL',digest(key))
   if(!row||sockets.has(row.id)||req.headers.origin){socket.close(1008);return}
   const id=row.id
-  const runtime=req.headers['x-runtime']==='codex'?'Codex CLI':'Rule-based'
+  const runtimes:Record<string,string>={codex:'Codex CLI',openai:'OpenAI-compatible',gemini:'Gemini API',claude:'Anthropic Claude',webhook:'Custom Webhook'}
+  const runtime=runtimes[String(req.headers['x-runtime']||'')]||'Rule-based'
   db.prepare('UPDATE agents SET runtime=? WHERE id=?').run(runtime,id)
   sockets.set(id,socket)
   let alive=true
