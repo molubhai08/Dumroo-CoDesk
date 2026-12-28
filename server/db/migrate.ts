@@ -1,0 +1,5 @@
+import { readFileSync } from 'node:fs'
+import type Database from 'better-sqlite3'
+export function migrate(db: Database.Database) {
+  db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'))
+}
