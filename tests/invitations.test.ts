@@ -27,3 +27,30 @@ test('expired and invalid links fail', async () => {
   await invitee.client.post('/api/invitations/accept').send(body).expect(403)
   await invitee.client.post('/api/invitations/accept').send({ token: 'bad' }).expect(400)
 })
+
+test('team code and inbox share one email-bound invitation before and after signup',async()=>{
+ const lead=await workspace('teamlead')
+ const wrong=await account('unrelated')
+ const path='/api/invitations/team'
+ const {body:{id:team}}=await lead.client.post('/api/teams').send({name:'Support',description:'',department:lead.department}).expect(200)
+ const issue=async(email:string)=>(await lead.client.post(path).send({team,email}).expect(200)).body.code
+ const code=await issue('NEWJOINER@example.test')
+ const member=await account('newjoiner')
+ const decision=path+'/decision'
+ const inbox='/api/invitations'
+ const {body:[entry]}=await member.client.get(inbox).expect(200)
+ expect(entry.name).toBe('Support')
+ expect((await wrong.client.get(inbox)).body).toEqual([])
+ await wrong.client.post(decision).send({code}).expect(404)
+ await member.client.post(decision).send({id:entry.id,accept:true}).expect(200)
+ await member.client.post(decision).send({code}).expect(404)
+ expect((await member.client.get('/api/auth/me')).body.membership).toMatchObject({department:lead.department,role:'member'})
+ expect((await member.client.get('/api/rooms')).body).toHaveLength(1)
+ await member.client.post(path).send({team,email:wrong.email}).expect(403)
+ const first=await issue(wrong.email)
+ const second=await issue(wrong.email)
+ await wrong.client.post(decision).send({code:first}).expect(404)
+ await wrong.client.post(decision).send({code:second.toLowerCase()}).expect(200)
+ expect((await wrong.client.get(inbox)).body).toEqual([])
+ await wrong.client.post(decision).send({code:second}).expect(404)
+})

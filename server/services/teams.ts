@@ -42,5 +42,6 @@ export function requestJoin(user:User,id:number){
 export const decide=db.transaction((user:User,id:number,accept:boolean)=>{
  team(user,id)
  if(!db.prepare("DELETE FROM team_access WHERE team=? AND user=? AND state='invited'").run(id,user.id).changes) fail(404,'Invitation unavailable.')
+ execute('DELETE FROM team_codes WHERE team=? AND email=?',id,user.email)
  if(accept) execute('INSERT INTO team_people VALUES(?,?)',id,user.id)
 })

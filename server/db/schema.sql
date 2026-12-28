@@ -58,3 +58,10 @@ INSERT OR IGNORE INTO organization_creators(org,creator)
  SELECT o.id,a.actor FROM organizations o JOIN audit a ON a.detail=CAST(o.id AS TEXT)
  JOIN memberships m ON m.user=a.actor AND m.org=o.id
  WHERE a.action='created organization' ORDER BY a.id;
+CREATE TABLE IF NOT EXISTS team_codes(
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ team INTEGER NOT NULL REFERENCES teams,
+ email TEXT NOT NULL,
+ digest TEXT UNIQUE NOT NULL,
+ expires INTEGER NOT NULL,
+ UNIQUE(team,email));

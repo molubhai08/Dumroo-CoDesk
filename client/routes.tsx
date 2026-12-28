@@ -5,6 +5,7 @@ import {DemoPage} from './pages/DemoPage'
 import { LandingPage } from './pages/LandingPage'
 import { LoginPage } from './pages/LoginPage'
 import { SignupPage } from './pages/SignupPage'
+import {InvitationsPage} from './pages/InvitationsPage'
 import { InvitationPage } from './pages/InvitationPage'
 import { OnboardingPage } from './pages/OnboardingPage'
 import { WorkspacePage } from './pages/WorkspacePage'
@@ -20,13 +21,14 @@ export function Pages() {
   const suffix = /^\?invite=[a-f0-9]{64}$/.test(search) ? search : ''
   return <>
     <header><Link className="brand" to={user ? home : '/'}><img src="/codesk.svg" alt="" />CoDesk</Link>
-      {user ? <nav><span>{user.name}</span><button className="quiet" disabled={busy} onClick={() => run(async () => { await signOut(); await refresh() })}>Log out</button></nav> :
+      {user ? <nav><Link to="/invitations">Invitations</Link><span>{user.name}</span><button className="quiet" disabled={busy} onClick={() => run(async () => { await signOut(); await refresh() })}>Log out</button></nav> :
         <nav><Link to={'/login' + suffix}>Log in</Link><Link className="btn" to={'/signup' + suffix}>{pathname === '/' ? 'Get started' : 'Sign up'}</Link></nav>}</header>
     {error && <p role="alert">{error}</p>}
     <Routes>
       <Route path="/" element={user ? gate : <LandingPage />} />
       <Route path="/login" element={user ? gate : <LoginPage />} />
       <Route path="/signup" element={user ? gate : <SignupPage />} />
+      <Route path="/invitations" element={user?<InvitationsPage/>:gate}/>
       <Route path="/invite/:token" element={<InvitationPage />} />
       <Route path="/onboarding" element={user && !user.membership ? <OnboardingPage /> : gate} />
       <Route path="/app" element={user?.membership ? <WorkspacePage /> : gate} />
