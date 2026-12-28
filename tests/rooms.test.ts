@@ -67,3 +67,62 @@ test('chat pairing is single-use and mention replies stay in that room',async()=
   db.prepare('DELETE FROM chat_agent_replies WHERE agent=?').run(id)
  }
 })
+
+test('inline room mentions and multi-peer requests dispatch once and stop after one review round',async()=>{
+ const owner=await workspace('multi')
+ const {sockets,respond,redeem}=await import('../server/services/network')
+ await owner.client.post('/api/teams').send({name:'Review',department:owner.department,description:''}).expect(200)
+ const room='/api/rooms/'+(await owner.client.get('/api/rooms')).body[0].id
+ const workers=[]
+ for(const name of ['Lead','First','Second']){
+  const {id}=redeem((await owner.client.post(room+'/pair').send({name}).expect(200)).body.code)
+  const inbox:import('../shared/protocol').Work[]=[]
+  workers.push({id,inbox})
+ }
+ const [lead,first,second]=workers
+ try{
+  for(const w of workers)sockets.set(w.id,{readyState:1,send:(v:string)=>w.inbox.push(JSON.parse(v))} as never)
+  const body='Can @First, @SECOND and @first review this for me@Lead.com?'
+  await owner.client.post(room).send({body}).expect(200)
+  expect(lead.inbox).toHaveLength(0)
+  for(const w of [first,second]){
+   expect(w.inbox).toHaveLength(1)
+   const job=w.inbox[0].id
+   respond(w.id,job,'accept')
+   expect(w.inbox[1].input).toBe(body)
+   respond(w.id,job,'deliver','Looks good')
+  }
+  await owner.client.post(room).send({body:'Please ask for two reviews, @Lead.'}).expect(200)
+  const job=lead.inbox[0].id
+  respond(lead.id,job,'accept')
+  respond(lead.id,job,'deliver','HELP @First @Second Check the proposal')
+  for(const w of [first,second]){
+   expect(w.inbox).toHaveLength(3)
+   const review=w.inbox[2]
+   expect(review).toMatchObject({review:true,input:'Check the proposal'})
+   respond(w.id,review.id,'accept')
+   respond(w.id,review.id,'deliver','HELP @Lead repeat')
+  }
+  expect(lead.inbox).toHaveLength(2)
+  sockets.delete(second.id)
+  await owner.client.post(room).send({body:'Check @First and @Second'}).expect(409)
+  expect(first.inbox).toHaveLength(4)
+ }finally{for(const w of workers)sockets.delete(w.id)}
+})
+
+test('existing review links survive migration and allow a second reviewer',async()=>{
+ const {default:Database}=await import('better-sqlite3')
+ const {migrate}=await import('../server/db/migrate')
+ const db=new Database(':memory:')
+ try{
+  db.exec(`CREATE TABLE jobs(id INTEGER PRIMARY KEY);
+   INSERT INTO jobs VALUES(1),(2),(3);
+   CREATE TABLE chat_agent_handoffs(job INTEGER PRIMARY KEY REFERENCES jobs,parent INTEGER NOT NULL UNIQUE REFERENCES jobs);
+   INSERT INTO chat_agent_handoffs VALUES(2,1);`)
+  migrate(db)
+  db.exec('INSERT INTO chat_agent_handoffs VALUES(3,1)')
+  migrate(db)
+  expect(db.prepare('SELECT job FROM chat_agent_handoffs WHERE parent=1 ORDER BY job').pluck().all()).toEqual([2,3])
+  expect(db.pragma('foreign_key_check')).toEqual([])
+ }finally{db.close()}
+})

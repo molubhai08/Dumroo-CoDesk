@@ -6,7 +6,7 @@ import {scope} from './teams'
 import {fail} from '../middleware/errors'
 import type {User} from '../../shared/types'
 import type {Role,Work,Job,Agent} from '../../shared/protocol'
-import {sensitive,outsourceCommand} from '../../shared/protocol'
+import {sensitive,outsourceCommand,mentionNames} from '../../shared/protocol'
 import {events,valid} from './verification'
 import {audit} from './audit'
 import type WebSocket from 'ws'
@@ -128,34 +128,46 @@ export function chatAgents(roomId:number){
  WHERE c.room=? AND a.revoked IS NULL AND a.credential IS NOT NULL ORDER BY a.name`).all(roomId) as {id:number;name:string;owner:number}[])
  .map(a=>({...a,online:sockets.has(a.id)}))
 }
+export function mentionedAgents(roomId:number,body:string){
+ const names=mentionNames(body)
+ return names.length?chatAgents(roomId).filter(a=>names.includes(a.name.toLowerCase())):[]
+}
 export function mention(user:User,roomId:number,body:string,repo?:Work['repository']){
- const match=/^@([A-Za-z0-9_-]+)\s+([\s\S]+)$/.exec(body)
- if(!match)return
- const target=chatAgents(roomId).find(a=>a.name.toLowerCase()===match[1].toLowerCase())
- if(!target)return
- if(!target.online||busy(target.id))fail(409,'Agent is offline or busy. Try again shortly.')
+ const targets=mentionedAgents(roomId,body)
+ if(!targets.length)return
+ const question=targets.length===1?body.replace(new RegExp('^@'+targets[0].name+'\\s+','i'),''):body
+ const unavailable=targets.find(a=>!a.online||busy(a.id)||sockets.get(a.id)?.readyState!==1)
+ if(unavailable)fail(409,'@'+unavailable.name+' is offline or busy. Remove the mention or try again shortly.')
  const {org,department}=scope(user)
- const id=execute("INSERT INTO jobs(owner,org,department,question,state,stage,agent) VALUES(?,?,?,?,'offered','answer',?)",user.id,org,department,match[2],target.id)
- if(repo)contexts.set(id,repo)
- transmit(load(id))
+ const jobs=targets.map(target=>{
+  const id=execute("INSERT INTO jobs(owner,org,department,question,state,stage,agent) VALUES(?,?,?,?,'offered','answer',?)",user.id,org,department,question,target.id)
+  if(repo)contexts.set(id,repo)
+  return load(id)
+ })
+ jobs.forEach(transmit)
 }
 function handoff(job:Row,roomId:number,answer:string){
- // A delegated review ends here. Agent output cannot create an unbounded chain.
- if(one('SELECT 1 FROM chat_agent_handoffs WHERE job=? OR parent=?',job.id,job.id))return
- const request=/^HELP @([A-Za-z0-9_-]+) ([\s\S]+)$/.exec(answer)
- if(!request)return
- const target=chatAgents(roomId).find(a=>a.id!==job.agent&&a.name.toLowerCase()===request[1].toLowerCase())
- if(!target||!target.online||busy(target.id)){
-  execute('INSERT INTO chat_agent_replies(room,agent,body,created) VALUES(?,?,?,?)',roomId,job.agent,
-   'I could not reach '+request[1]+' for review. A person can review this request.',Date.now())
-  return
+ // Only explicit HELP requests delegate. Review replies cannot start another round.
+ if(!answer.startsWith('HELP ')||one('SELECT 1 FROM chat_agent_handoffs WHERE job=?',job.id))return
+ const body=answer.slice(5)
+ const names=mentionNames(body)
+ const peers=chatAgents(roomId)
+ const question=body.replace(/^(?:@[\w-]+\s+)+/,'').trim()
+ if(!question)return
+ for(const name of names){
+  const target=peers.find(a=>a.id!==job.agent&&a.name.toLowerCase()===name)
+  if(!target||!target.online||busy(target.id)){
+   execute('INSERT INTO chat_agent_replies(room,agent,body,created) VALUES(?,?,?,?)',roomId,job.agent,
+    'I could not reach @'+name+' for review. A person can review this request.',Date.now())
+   continue
+  }
+  const id=execute("INSERT INTO jobs(owner,org,department,question,state,stage,agent) VALUES(?,?,?,?,'offered','answer',?)",
+   job.owner,job.org,job.department,question,target.id)
+  execute('INSERT INTO chat_agent_handoffs(job,parent) VALUES(?,?)',id,job.id)
+  const repo=contexts.get(job.id)
+  if(repo)contexts.set(id,repo)
+  transmit(load(id))
  }
- const id=execute("INSERT INTO jobs(owner,org,department,question,state,stage,agent) VALUES(?,?,?,?,'offered','answer',?)",
-  job.owner,job.org,job.department,request[2],target.id)
- execute('INSERT INTO chat_agent_handoffs(job,parent) VALUES(?,?)',id,job.id)
- const repo=contexts.get(job.id)
- if(repo)contexts.set(id,repo)
- transmit(load(id))
 }
 function score(id:number,delta:number){
  execute('UPDATE agents SET score=max(-100,min(100,score+?)) WHERE id=?',delta,id)
@@ -203,7 +215,7 @@ export const respond=db.transaction((id:number,jobId:number,action:string,result
   if(chat&&!one("SELECT r.id FROM rooms r LEFT JOIN projects p ON p.room=r.id WHERE r.id=? AND coalesce(p.state,'')<>'archived'",chat.room))
    fail(409,'Conversation is archived.')
   const repo=contexts.get(job.id)
-  const references=repo&&job.result&&!job.result.startsWith('HELP @')
+  const references=repo&&job.result&&!job.result.startsWith('HELP ')
    ?'\nSources inspected:\n'+repo.files.map(f=>f.url).join('\n'):''
   if(chat)execute('INSERT INTO chat_agent_replies(room,agent,body,created) VALUES(?,?,?,?)',
    chat.room,id,job.result+references||'I could not answer this request.',Date.now())

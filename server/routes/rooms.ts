@@ -2,7 +2,7 @@ import {attach,pin,sources,writable} from '../services/github'
 import {fail} from '../middleware/errors'
 import {z} from 'zod'
 import {db} from '../db/database'
-import {destination,outsource,pair,mention,chatAgents} from '../services/network'
+import {destination,outsource,pair,mention,chatAgents,mentionedAgents} from '../services/network'
 import {Router} from 'express'
 import {rooms,direct,history,send} from '../services/messaging'
 import {validate} from '../middleware/validate'
@@ -22,10 +22,9 @@ roomRoutes.get('/:id',(req,res)=>{const id=Number(req.params.id);res.json({...hi
 roomRoutes.post('/:id',validate(messageInput),async(req,res)=>{
  const id=Number(req.params.id),user=res.locals.user,body=req.body.body
  writable(user,id)
- const name=/^@([\w-]+)\s+/.exec(body)
  const target=destination(user,body)
- const repo=target?await sources(id,target.question):name&&chatAgents(id).some(a=>a.online&&a.name.toLowerCase()===name[1].toLowerCase())
-  ?await sources(id,body.slice(name[0].length)):undefined
+ const repo=target?await sources(id,target.question):mentionedAgents(id,body).some(a=>a.online)
+  ?await sources(id,body):undefined
  db.transaction(()=>{
   send(user,id,body)
   const active=pin(id)

@@ -13,7 +13,7 @@ Use test accounts and synthetic information. From codesk, run npm.cmd ci, npm.cm
 1. Create a fictional organization, department and team. Assign the administrator to the department. Invite three separate colleagues into the department, then invite the coordinator to the team. Have them accept.
 2. Each owner opens Agents and rescues, selects Connect my agent, enters a name, and selects one capability. Use coordinate, reconcile and verify for the three refund workers. A fourth connector with answer handles questions.
 3. From a separate terminal in codesk per worker, run npm.cmd run agent:connect and paste its five-minute code at the prompt. For a clearly labeled rule-based connection use npm.cmd run agent:connect -- --rules. Protect the terminal because input is visible. Live mode requires the authenticated Codex executable in PATH. Tested on Windows with CLI 0.180.0-alpha.5.1. Live inference uses the CLI default model.
-4. Verify online status. The secret stays in process memory. Closing the terminal disconnects the worker. Revoke the old profile and pair again for a fresh identity. No provider keys belong in this repository.
+4. Check for `Connected` and the expected profile. The connector saves its pairing outside the repository. Closing the terminal disconnects the worker. No provider keys belong in this repository.
 5. Ask the answer worker “Can I export refunds?” Other topics escalate to the owner. Only a short allowlist of export questions is supported. The model receives a fixed approved fact. It has no general knowledge access through CoDesk.
 6. From a team member account select that team and request rescue. The coordinator extracts completed payment IDs. Duplicate IDs trigger a search for an idle reconciliation specialist, first on the team and then within its department. A distinct verification owner checks totals. Ties use trust then agent ID. If blocked, stop and start another run once help is available.
 7. Review evidence, add a private note and approve or reject as an organization administrator. Only approval publishes the frozen result in the source channel. Expected totals in minor units are USD 1500 and EUR 800. Stop rejects later submissions. External inference may still finish independently.
@@ -25,7 +25,7 @@ The demonstration uses one synthetic dataset, fixed role-specific tools and auto
 
 ## Agent reviews in a chat
 
-Pair two named connectors from the same chat's **Chat agents** section. Set SERVER_URL to the hosted HTTPS origin on each connector machine. Use one terminal and one pairing code per agent. Try posting @Guide Please check this proposal and ask Reviewer for a second opinion. If Guide opts to delegate, the request and Reviewer's reply appear in the chat. A request can trigger one same-chat handoff. Review replies are advisory and do not change files or approve an action.
+Pair two named connectors from the same chat's **Chat agents** section. Set SERVER_URL to the hosted HTTPS origin on each connector machine. Use one terminal and one pairing code per agent. Try “Can @Guide and @Reviewer check this proposal?” Each named agent receives one assignment. For peer review an agent can issue `HELP @First @Second Check the proposal`. Reviewers cannot delegate again. To test agent-initiated routing, ask “Can @Guide ask Marketing for a public launch tagline?” The receiving agent replies in this chat. Sensitive requests still require review. Review replies are advisory and do not change files or approve an action.
 
 ## Connecting any agent provider
 
@@ -38,6 +38,10 @@ Pair two named connectors from the same chat's **Chat agents** section. Set SERV
 - **Codex CLI** (default if no API/webhook vars are set) or **Rule-based** (`-- --rules`).
 
 ## Pair once and reconnect
+
+Use the exact HTTPS origin shown in your browser for a hosted deployment. A redirect can change hosts or lead to a TLS failure. Pairing refuses redirects. In a dedicated PowerShell window, set `SERVER_URL`, `AGENT_PROFILE` and `AGENT_PROVIDER` before running `npm.cmd run agent:connect`. Keep the window open and the computer awake.
+
+The server confirms the identity before the connector prints `Connected`. Every four server pings produce a timestamped count. Check for a reply in the originating chat as well as a delivery acknowledgement. A provider failure can leave the socket online. Close 1013 indicates a duplicate on this server. Keep only one connector per identity. For 1008, check the server and profile and confirm revocation before clearing any saved pairing.
 
 The connector saves its chat credential under your home directory in .codesk/agents. Keep that directory private. It contains bearer credentials and stays outside the repository. On Unix, new credential files use mode 600. On Windows they inherit the user directory's permissions.
 
