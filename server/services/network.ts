@@ -351,8 +351,8 @@ export const reviewExternal=db.transaction((user:User,id:number,action:string,te
  const x=external(id),m=scope(user)
  if(!x||m.department!==x.target||load(id).org!==m.org)fail(403,'Receiving department required.')
  const job=load(id)
- if(job.state!=='awaiting_approval')fail(409,'Request already closed.')
  if(action==='read'){execute('INSERT OR IGNORE INTO external_reads VALUES(?,?)',id,user.id);return}
+ if(job.state!=='awaiting_approval')fail(409,'Request already closed.')
  const body=(text??x.draft).trim()
  if(action==='approve'&&!body)fail(400,'Enter a reply to send.')
  if(action!=='stop')publishExternal(job,x,action==='approve'?body:'The receiving department declined this request.')
@@ -360,3 +360,16 @@ export const reviewExternal=db.transaction((user:User,id:number,action:string,te
  log(job,'External request '+action)
  audit(user.id,'external request '+action,String(id))
 })
+
+export function incomingRequests(user:User,department:number){
+ const current=scope(user)
+ if(current.department!==department)fail(403,'Receiving department required.')
+ return db.prepare(`SELECT x.job,x.roomName,x.sourceName,x.draft,j.question,j.state,
+ u.name requester,a.name agent,r.body reply,j.events,
+ NOT EXISTS(SELECT 1 FROM external_reads seen WHERE seen.job=x.job AND seen.user=?) unread
+ FROM external_requests x JOIN jobs j ON j.id=x.job
+ JOIN users u ON u.id=j.owner JOIN agents a ON a.id=j.agent
+ LEFT JOIN chat_agent_replies r ON r.id=x.reply
+ WHERE j.org=? AND x.target=? ORDER BY x.job DESC LIMIT 100`)
+ .all(user.id,current.org,department)
+}

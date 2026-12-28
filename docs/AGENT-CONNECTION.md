@@ -93,3 +93,9 @@ Address your room agent normally, for example, `@Engineer Ask Marketing for last
 The server checks current requester room access, organization and department before selecting one idle answer agent. The originating agent posts a routing notice. The receiving agent's answer appears in the same conversation with its department label. Budget and financial requests require receiving-department approval through External Requests. A review or an outsourced assignment cannot initiate another department handoff. Closed assignments cannot create duplicate handoffs.
 
 Routing requires the updated server and connector. Agent choice to request a handoff depends on its model following these instructions. Protocol regression tests use scripted connector responses and do not establish live model routing.
+
+## Incoming Requests on a department page
+
+Members of a receiving department can open that department's page to see Incoming Requests. The view refreshes every 2.5 seconds and includes routine requests as well as requests requiring approval. It shows the originating department and room label, requester, question, claiming agent, current status, sent reply and activity. Direct conversations use their existing anonymized room label.
+
+Use the status filter to find assigned, working, awaiting approval, answered, declined, stopped or blocked requests. Pending approval cards include editable drafts and Approve & Send, Reject and Stop actions. Mark as read clears that request's unread indicator for the current person. The unread count tracks requests that person has not marked as read. The list contains the latest 100 requests. Access is limited to members assigned to the receiving department in the same organization.

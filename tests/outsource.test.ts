@@ -21,16 +21,25 @@ test('external answers and approvals stay scoped to the selected department and 
    const question=sensitive?'Is this available?':'What are the public hours?'
    await owner.client.post(room).send({body:'@outsource Customer Support '+question}).expect(200)
    const id=work.at(-1)!.id
+   const incoming='/api/agents/incoming/'+department
+   for(const client of [owner.client,outsider.client])await client.get(incoming).expect(403)
+   expect((await peer.client.get(incoming).expect(200)).body[0]).toMatchObject({job:id,state:'offered',unread:1,reply:null})
    respond(agent.id,id,'accept')
+   expect((await peer.client.get(incoming).expect(200)).body[0]).toMatchObject({job:id,state:'working'})
    expect(work.at(-1)).toEqual({id,role:'answer',offer:false,outsource:true,sourceDepartment:expect.any(String),targetDepartment:'Customer Support',input:question})
    respond(agent.id,id,'deliver',sensitive?'NEEDS_APPROVAL: internal draft':'Weekdays')
    if(sensitive){
     expect(JSON.stringify((await owner.client.get(room)).body)).not.toContain('internal draft')
     expect((await peer.client.get('/api/agents')).body.externalRequests[0].draft).toBe('internal draft')
+    expect((await peer.client.get(incoming)).body[0]).toMatchObject({state:'awaiting_approval',draft:'internal draft',reply:null})
     for(const client of [owner.client,outsider.client])for(const action of ['approve','reject'])
      await client.post('/api/agents/external').send({id,action}).expect(403)
     await peer.client.post('/api/agents/external').send({id,action:'approve',text:'Reviewed answer'}).expect(200)
    }
+   expect((await peer.client.get(incoming)).body[0]).toMatchObject({job:id,state:'answered',reply:sensitive?'Reviewed answer':'Weekdays'})
+   await peer.client.post('/api/agents/external').send({id,action:'read'}).expect(200)
+   expect((await peer.client.get(incoming)).body[0].unread).toBe(0)
+   await peer.client.post('/api/agents/external').send({id,action:'reject'}).expect(409)
    expect((await owner.client.get(room)).body.messages.at(-1)).toMatchObject({name:'Guide (Customer Support · External Agent)',body:sensitive?'Reviewed answer':'Weekdays'})
   }
  }finally{sockets.delete(agent.id)}
