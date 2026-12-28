@@ -52,10 +52,10 @@ export function WorkspacePage(){
  <button className="quiet" aria-expanded={drawer==='nav'} onClick={()=>setDrawer(drawer==='nav'?undefined:'nav')}>Workspace</button>
  <button className="quiet" aria-expanded={drawer==='details'} onClick={()=>setDrawer(drawer==='details'?undefined:'details')}>Details</button></div>
  <aside className={'work-left '+(drawer==='nav'?'open':'')} onClick={e=>{if((e.target as HTMLElement).closest('a'))setDrawer(undefined)}}>
- <h2>{membership.organization}</h2><Sidebar rooms={rooms} active={room} onCreate={()=>{setDrawer(undefined);setCreating(true)}}/>
+ <h2 className="workspace-name">{membership.organization}</h2><Sidebar rooms={rooms} active={room} onCreate={()=>{setDrawer(undefined);setCreating(true)}}/>
  {membership.role==='admin'&&<p><Link to="/app/settings/organization">Manage departments and members</Link></p>}
  </aside>
- <main className="work-main">
+ <main className={room?'work-main work-main--room':'work-main'}>
  <ViewState error={error} loading={!data}/>
  {error&&<button onClick={()=>reload().catch(e=>setError(e.message))}>Retry</button>}
  {data&&(room?(selected?<Conversation key={room} data={selected} reload={refreshRoom}/>:<ViewState error={roomError} loading/>):
