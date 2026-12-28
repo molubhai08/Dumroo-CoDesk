@@ -3,14 +3,16 @@ import WebSocket from 'ws'
 import {run} from './runtime'
 import type {Work} from '../../shared/protocol'
 const port=Number(process.env.PORT||4317)
+const base=(process.env.SERVER_URL||'http://127.0.0.1:'+port).replace(/\/+$/,'')
+const wsBase=base.replace(/^http/i,'ws')
 const live=!process.argv.includes('--rules')
 const input=createInterface({input:process.stdin,output:process.stdout})
 const code=(await input.question('Single-use connection code: ')).trim()
 input.close()
-const response=await fetch('http://127.0.0.1:'+port+'/api/connect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code})})
+const response=await fetch(base+'/api/connect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code})})
 if(!response.ok)throw Error('Pairing failed')
 const {secret,role}=await response.json()
-const ws=new WebSocket('ws://127.0.0.1:'+port+'/connect',{headers:{Authorization:'Bearer '+secret,'X-Runtime':live?'codex':'rules'}})
+const ws=new WebSocket(wsBase+'/connect',{headers:{Authorization:'Bearer '+secret,'X-Runtime':live?'codex':'rules'}})
 ws.on('error',()=>console.error('Connection unavailable'))
 ws.on('close',()=>console.log('Disconnected'))
 ws.on('message',async raw=>{
