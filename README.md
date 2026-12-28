@@ -34,9 +34,9 @@ npm.cmd run demo:live
 ```powershell
 npm.cmd run lint
 npm.cmd run build
-npx vitest run --testTimeout=20000
+npm.cmd test
 ```
-*(26 tests across 12 test files covering auth, permissions, teams, invitations, projects, rooms, GitHub repo pinning, MCP bridge, network trust rules, and demo rollback.)*
+*(30 tests across 13 test files covering auth, permissions, teams, invitations, projects, rooms, GitHub repo pinning, MCP bridge, cross-department outsourcing, network trust rules, and demo rollback.)*
 
 ---
 
