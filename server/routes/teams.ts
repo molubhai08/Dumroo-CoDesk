@@ -6,15 +6,15 @@ import {teamInput,targetInput,decisionInput} from '../../shared/schemas'
 export const teams=Router()
 teams.get('/',(_req,res)=>{
  const user=res.locals.user
- const {org}=scope(user)
+ const {org,isCreator,department}=scope(user)
  res.json({
-  departments:db.prepare('SELECT id,name FROM departments WHERE org=? ORDER BY name').all(org),
+  departments:db.prepare('SELECT id,name FROM departments WHERE org=? AND (?=1 OR id=?) ORDER BY name').all(org,isCreator??0,department),
   invitations:db.prepare("SELECT t.id,t.name FROM team_access a JOIN teams t ON t.id=a.team WHERE t.org=? AND a.user=? AND a.state='invited' ORDER BY t.name").all(org,user.id),
-  teams:db.prepare('SELECT t.id,t.name,t.department,(SELECT count(*) FROM team_people p WHERE p.team=t.id) count FROM teams t WHERE t.org=? ORDER BY t.name').all(org),
+  teams:db.prepare('SELECT t.id,t.name,t.department,(SELECT count(*) FROM team_people p WHERE p.team=t.id) count FROM teams t WHERE t.org=? AND (?=1 OR t.department=?) ORDER BY t.name').all(org,isCreator??0,department),
   people:db.prepare('SELECT u.id,u.name FROM users u JOIN memberships m ON u.id=m.user WHERE m.org=? ORDER BY u.name').all(org)
  })
 })
-teams.post('/',validate(teamInput),(req,res)=>{res.json({id:createTeam(res.locals.user,req.body.name,req.body.description)})})
+teams.post('/',validate(teamInput),(req,res)=>{res.json({id:createTeam(res.locals.user,req.body.name,req.body.description,req.body.department)})})
 teams.get('/:id',(req,res)=>{
  const user=res.locals.user
  const id=Number(req.params.id)

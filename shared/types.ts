@@ -1,4 +1,4 @@
-export type Membership = { org: number; organization: string; department: number | null; departmentName: string | null; role: 'admin' | 'member' }
+export type Membership = { isCreator?: 0 | 1; org: number; organization: string; department: number | null; departmentName: string | null; role: 'admin' | 'member' }
 export type User = { id: number; name: string; email: string; membership?: Membership }
 export type Department = { id: number; name: string }
 export type Member = { id: number; name: string; email: string; department: number | null }

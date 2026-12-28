@@ -63,7 +63,7 @@ export function WorkspacePage(){
  department?<DepartmentPage id={department} data={data}/>:
  <DirectoryPage data={data} reload={reload}/>)}
  </main><aside className={'work-right '+(drawer==='details'?'open':'')}><DetailsPanel data={selected}/></aside>
- {creating&&<CreateTeamDialog people={data?.people??[]} proposed={()=>{setCreating(false);navigate('/app?view=projects')}} close={()=>setCreating(false)} created={id=>{
+ {creating&&<CreateTeamDialog departments={data?.departments??[]} people={data?.people??[]} proposed={()=>{setCreating(false);navigate('/app?view=projects')}} close={()=>setCreating(false)} created={id=>{
    setCreating(false);navigate('/app?team='+id);reload().catch(e=>setError(e.message))
  }}/>}
  </div>

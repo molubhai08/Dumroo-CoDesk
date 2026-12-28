@@ -1,3 +1,4 @@
+import {checkDepartment} from './membership'
 import {db,one,execute} from '../db/database'
 import {fail} from '../middleware/errors'
 import type {User} from '../../shared/types'
@@ -8,11 +9,20 @@ export function scope(user:User){
 export function team(user:User,id:number){
  const item=one<{id:number;name:string;description:string;lead:number;department:number}>('SELECT * FROM teams WHERE id=? AND org=?',id,scope(user).org)
  if(!item) fail(404,'Team unavailable.')
+ const membership=scope(user)
+ if(!membership.isCreator&&membership.department!==item.department){
+  const permitted=one(`SELECT user FROM team_people WHERE team=? AND user=?
+   UNION SELECT user FROM team_access WHERE team=? AND user=? AND state='invited'`,id,user.id,id,user.id)
+  if(!permitted) fail(404,'Team unavailable.')
+ }
  return item
 }
-export const createTeam=db.transaction((user:User,name:string,description:string)=>{
- const {org,department}=scope(user)
+export const createTeam=db.transaction((user:User,name:string,description:string,selected?:number)=>{
+ const {org,department:assigned,isCreator}=scope(user)
+ if(selected!==undefined&&!isCreator) fail(400,'Your department is assigned by the workspace.')
+ const department=selected??assigned
  if(!department) fail(403,'Ask an administrator to assign your department.')
+ checkDepartment(org,department)
  const id=execute('INSERT INTO teams(org,department,lead,name,description) VALUES(?,?,?,?,?)',org,department,user.id,name,description)
  execute('INSERT INTO team_people VALUES(?,?)',id,user.id)
  execute('INSERT INTO rooms(org,team) VALUES(?,?)',org,id)

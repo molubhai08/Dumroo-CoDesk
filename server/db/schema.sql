@@ -51,3 +51,10 @@ CREATE TABLE IF NOT EXISTS projects(
  room INTEGER UNIQUE REFERENCES rooms);
 CREATE TABLE IF NOT EXISTS project_people(
  project INTEGER NOT NULL REFERENCES projects,user INTEGER NOT NULL REFERENCES users,PRIMARY KEY(project,user));
+CREATE TABLE IF NOT EXISTS organization_creators(
+ org INTEGER PRIMARY KEY REFERENCES organizations,
+ creator INTEGER NOT NULL REFERENCES users);
+INSERT OR IGNORE INTO organization_creators(org,creator)
+ SELECT o.id,a.actor FROM organizations o JOIN audit a ON a.detail=CAST(o.id AS TEXT)
+ JOIN memberships m ON m.user=a.actor AND m.org=o.id
+ WHERE a.action='created organization' ORDER BY a.id;

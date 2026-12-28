@@ -9,7 +9,7 @@ export const invite = z.strictObject({ email, department: id })
 export const accept = z.strictObject({ token: z.string().regex(/^[a-f0-9]{64}$/) })
 export const assign = z.strictObject({ user: id, department: id })
 
-export const teamInput = z.strictObject({name:z.string().trim().min(1).max(80),description:z.string().trim().max(500)})
+export const teamInput = z.strictObject({department:id.optional(),name:z.string().trim().min(1).max(80),description:z.string().trim().max(500)})
 export const targetInput = z.strictObject({target:z.number().int().positive()})
 export const decisionInput = z.strictObject({accept:z.boolean()})
 export const messageInput = z.strictObject({body:z.string().trim().min(1).max(1500)})

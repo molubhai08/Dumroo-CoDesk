@@ -18,10 +18,10 @@ export function OrganizationSettingsPage() {
     {data && <>
       <section><h2>Departments</h2>
         {data.departments.length ? <p>{data.departments.map(d => d.name).join(' · ')}</p> : <p>Create a department to start inviting colleagues.</p>}
-        <form className="inlineform" onSubmit={e => {
+        {!!user?.membership?.isCreator&&<form className="inlineform" onSubmit={e => {
           e.preventDefault(); const form = e.currentTarget
           run(async () => { await addDepartment(String(new FormData(form).get('name'))); form.reset(); await reload() })
-        }}><Input label="Department name" name="name" placeholder="Engineering" /><button disabled={busy}>Add department</button></form></section>
+        }}><Input label="Department name" name="name" placeholder="Engineering" /><button disabled={busy}>Add department</button></form>}</section>
       {!!options?.length && <section><h2>Invite a colleague</h2>
         <form className="inlineform" onChange={() => setLink('')} onSubmit={e => {
           e.preventDefault(); const fields = new FormData(e.currentTarget)

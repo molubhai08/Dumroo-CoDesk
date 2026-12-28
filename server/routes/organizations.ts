@@ -21,6 +21,7 @@ organizations.get('/', (_req, res) => {
 })
 organizations.post('/departments', validate(named), (req, res) => {
   const actor = res.locals.user
+  if (!actor.membership?.isCreator) fail(403, 'Only the company creator can add departments.')
   const id = execute('INSERT INTO departments(org,name) VALUES(?,?)', actor.membership!.org, req.body.name)
   audit(actor.id, 'created department', String(id))
   res.json({ id })
