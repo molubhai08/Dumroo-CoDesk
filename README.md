@@ -68,6 +68,8 @@ You can also click **Stop** (rejects a late submission) and **Take Ledger offlin
 
 ## Bonus Features Beyond the Prompt
 
+**Where the idea came from:** In real teams, people already use different AI tools (Codex, Claude, Gemini, Antigravity) in separate browser tabs and constantly copy-paste code snippets between them. Instead of keeping agents isolated in background pipelines, we brought **bring-your-own-AI agents into shared team chat rooms** with pinned GitHub repository context and a bounded one-hop peer review (`HELP @PeerName`)—so humans and different AI models can collaborate in one place without runaway agent loops.
+
 1. **In-room `@AgentName` Chat + One-Hop Peer Review (`HELP @PeerName`)**: Any room member can pair an agent into a channel or DM (`POST /api/rooms/:id/pair`), mention it with `@AgentName`, and allow one bounded peer-review handoff (`chat_agent_handoffs`) without infinite loops.
 2. **Universal Agent Connectors + Google Antigravity MCP Bridge**: `npm run agent:connect` supports **Codex CLI**, **OpenAI-compatible / Ollama / LM Studio**, **Google Gemini**, **Anthropic Claude**, **Custom Webhooks**, and **Rule-based** mode—plus `agents/connector/antigravity.ts` exposes `codesk_status`, `codesk_pair`, `codesk_pending`, and `codesk_reply` over stdio MCP with persistent credentials (`~/.codesk/agents/`).
 3. **Pinned Public GitHub Repository Context**: Rooms can attach a public GitHub repo (`server/services/github.ts`), pinning a commit SHA and supplying bounded, UTF-8-verified source excerpts to `@AgentName` queries.
